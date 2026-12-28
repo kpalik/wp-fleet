@@ -77,3 +77,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - [Aktualizacja VPS](aktualizacja-serwera.md) korzysta z SSH, sprawdza Git, zatrzymuje poprzednią usługę po budowie, zapisuje kopię wolumenu i wymaga potwierdzenia mTLS. Dodano zapamiętanie katalogu w profilu i jego kopii. Schemat SQL pozostaje 009.
 - [Panel](klient.md) pozwala akceptować lub odrzucać pierwszy klucz SSH, obsługuje zapis OpenSSH i wybrane formaty Ed25519 MobaXterm. Dodano lokalne szyfrowane szkice hostów i planów.
 - Testy w Docker Sandbox objęły automatyczny i ręczny zapis, powrót do szkiców, weryfikację odcisku na izolowanym SSH, zmianę portu, odmowę przy niezgodnym odcisku oraz odtworzenie profilu ze ścieżką. Chromium pracowało na atrapach usług. TEST_UPGRADE=1 w lab/install_test.py korzystało z lokalnego Git i Bash zamiast GitHub oraz transportu SSH. Sprawdzono rzeczywiste obrazy, odmowę po zmianie wersji i przy lokalnych plikach, przywrócenie poprzedniego kontenera po wymuszonej awarii, udane wdrożenie i odblokowanie SQLCipher.
+
+## Pilotaż 013
+
+- Dodano historię, zlecenia jednorazowe, migrację 010 i pomoc dotyczącą ścieżek. Klient Windows sprawdza dostępność wydań za zgodą operatora na instalację.
+- Docker Sandbox obejmował testy Go, SQLite, SQLCipher, SSH, mTLS, Chromium, Compose oraz symulację aktualizacji klienta z odmową, błędem integralności, brakiem sieci i naprawą uszkodzonej wersji. Sam skrypt CMD wymaga próby na Windows.
+- W izolowanym WordPressie sprawdzono wykonanie automatyczne z atrapą Wordfence i ręczne bez aktywnego planu. Testowa wtyczka przeszła z 1.0.0 na 1.1.0. Sprawdzono cztery zaszyfrowane archiwa kolejki i odtworzenie osobnego pełnego archiwum na pustym celu. Bez połączeń z hostingami klientów.

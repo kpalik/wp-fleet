@@ -1,4 +1,4 @@
-# Instalacja pilotażu 012
+# Instalacja pilotażu 013
 
 **Jeśli serwer jest już przygotowany, przejdź do [instalacji klienta na Windows, macOS lub Linux](klient.md).**
 
@@ -62,7 +62,7 @@ Kliknij **Odblokuj**. Po zamknięciu panelu tunel znika, a odblokowanie pozostaj
 
 ## 3. Klucze do hostingów
 
-W panelu 012 wystarczy zaakceptować [odcisk hosta](klient.md#pierwsze-połączenie-z-hostingiem-wordpress). Dane można uzupełniać w szkicu. [Aktualizację samego serwera](aktualizacja-serwera.md) uruchamia się z panelu.
+W panelu 013 wystarczy zaakceptować [odcisk hosta](klient.md#pierwsze-połączenie-z-hostingiem-wordpress). Dane można uzupełniać w szkicu. [Aktualizację samego serwera](aktualizacja-serwera.md) uruchamia się z panelu.
 
 Domyślnie generuj osobny Ed25519 na konto. W zakładce Dodaj serwer wklej otrzymaną komendę do już zalogowanej powłoki konta hostingowego. Polecenie dopisuje część publiczną z restrict i nie duplikuje istniejącego klucza. Restrict blokuje m.in. przekierowania i PTY, ale nadal pozwala uruchamiać polecenia konta. Jeżeli dostawca zarządza kluczami przez panel, skorzystaj z jego mechanizmu. Nie wklejaj prywatnych kluczy do czatu.
 

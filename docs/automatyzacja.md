@@ -1,13 +1,22 @@
-# Automatyzacja 009
+# Automatyzacja 013
 
-Pracuj na odizolowanej kopii witryny. Po migracji stare plany są wyłączone. Zapis aktywnego planu może natychmiast zlecić pracę.
+Pracuj na odizolowanej kopii witryny. Migracja 009 wyłączyła starsze plany. Migracja 010 zachowuje ustawienia wersji 009. Zapis aktywnego planu może natychmiast zlecić pracę.
 
 1. Sparuj panel według [instrukcji instalacji](instalacja.md). Odblokuj bazę na czas nadzoru. Zamknięcie sesji serwera lub restart wymaga ponownego odblokowania. Bez niego harmonogram stoi.
 2. Dodaj hosting, potwierdź jego klucz SSH i włącz metadane. Kolejka wymaga kompletnego odczytu z ostatnich dwóch godzin. Sprawdź katalog, właściciela, listę wtyczek i pochodzenie pakietów przed zgodą.
 3. Na zaufanym urządzeniu wygeneruj oddzielną parę poleceniem `age-keygen -o fleet-restore.key`. Zabezpiecz plik poza VPS i zachowaj drugą kopię. Do panelu wklej tylko publiczny ciąg age1… Wykonaj próbę odszyfrowania przed poleganiem na kopiach. Serwer sprawdza zapis szyfrogramu, nie posiada prywatnego klucza odtwarzania.
 4. W zakładce **Wordfence** wklej klucz [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) i wybierz **Zapisz klucz**. Sprawdź wynik po odświeżeniu. Klucz jest w SQLCipher. Serwer pobiera wspólny zbiór przez HTTPS co godzinę, bez adresów witryn. Błąd pobrania unieważnia indeks, kolejna próba po godzinie. Dostęp i opóźnienie zależą od licencji.
-5. W **Witryny → Edytuj plan** wybierz [profil](monitoring.md) i okres 24 lub 48 godzin. Bedrock dopuszcza tylko kopie. Klasyczny WP może mieć osobno aktywne aktualizacje. Wskaż końcowy URL HTTPS, stały fragment treści i wybrane komponenty, np. `plugin:akismet`, `theme:twentytwentyfive`, `core`. Opcja `translations` uruchamia aktualizacje tłumaczeń rdzenia, wszystkich wtyczek i motywów po zmianach kodu.
+5. W **Witryny → Plan i operacje** wybierz [profil](monitoring.md) i okres 24 lub 48 godzin. Bedrock dopuszcza tylko kopie. Klasyczny WP może mieć osobno aktywne aktualizacje. Wskaż końcowy URL HTTPS, stały fragment treści i wybrane komponenty, np. `plugin:akismet`, `theme:twentytwentyfive`, `core`. Opcja `translations` uruchamia aktualizacje tłumaczeń rdzenia, wszystkich wtyczek i motywów po zmianach kodu.
 6. Sprawdź **Kolejkę**. W razie statusu unknown wstrzymaj plan, zweryfikuj stan hosta i porównaj wersje z kopią. Wymagane jest ręczne rozstrzygnięcie poza panelem. Nie ma automatycznego rollbacku.
+
+## Pierwsza próba bez harmonogramu
+
+Sam skan wystarczy do wpisu w **Historii**. **Kolejka** pokazuje ostatnie 100 zadań, więc może być pusta. Historia zawiera także starsze zdarzenia zapisane w bazie. Kliknij **Pokaż starsze**, by przejść dalej.
+
+1. Wykonaj kroki 1–3 powyżej. W **Witryny → Plan i operacje** ustaw profil i klucz publiczny age. Profil auto obejmuje pełną instalację klasyczną lub bazę i uploady Bedrock. Eksport obejmuje wszystkie tabele bazy.
+2. Kliknij **Kopia teraz**, potwierdź i zanotuj numer zadania. Użyj **Odśwież** w kolejce. Wynik `verified` potwierdza weryfikację zapisanego szyfrogramu. Osobno wykonaj próbę odtworzenia.
+3. Na testowej witrynie klasycznej uzupełnij pola HTTPS, tekst i komponenty z kroku 5. Kliknij **Aktualizuj teraz**. To rzeczywista aktualizacja, także zwykłych wydań, niezależna od Wordfence i pory dnia. Wynik `no_approved_changes` oznacza brak zmian do zastosowania. W takim przypadku kopia nie powstaje. Przed zmianami wymagane są poprawny test strony i pełna kopia. Po zmianach sprawdzane są wersje i strona.
+4. Przyciski korzystają z bieżących pól bez zmiany planu. W celu włączenia automatyki zaznacz odpowiednie opcje i wybierz **Zapisz plan**. Zmiana polityki może anulować oczekujące zadanie. Zlecenie ręczne ma priorytet i wygasa po 15 minutach oczekiwania. Na hoście w stanie unknown obowiązuje blokada.
 
 ## Warunki i ograniczenia
 

@@ -106,6 +106,11 @@ def backup():
     sp.run(["go","test","-v","-count=1","-run","TestQueueWordPress","./cmd/server"],env=dict(os.environ,WP_FLEET_LAB="1"),stdout=sys.stderr,check=True)
     assert wp("plugin get fleet-fixture --field=version")=="1.1.0"
     result["jobs"]=json.loads(Path("/tmp/queue-results").read_text())
+    ssh("cat > wp-content/plugins/fleet-fixture/fleet-fixture.php",data=fixture)
+    ssh("cat > /tmp/fleet-fixture.zip",data=z.getvalue())
+    sp.run(["go","test","-v","-count=1","-run","TestQueueWordPress","./cmd/server"],env=dict(os.environ,WP_FLEET_LAB="1",WP_FLEET_MANUAL="1"),stdout=sys.stderr,check=True)
+    assert wp("plugin get fleet-fixture --field=version")=="1.1.0"
+    result["jobs"]+=json.loads(Path("/tmp/queue-results").read_text())
     Path("/tmp/result").write_text(json.dumps(result))
 
 
@@ -118,7 +123,7 @@ def restore():
     with tempfile.TemporaryDirectory() as folder:
         folder=Path(folder)
         for job in result["jobs"]:
-            bundle=folder/("queued-"+job["action"]+".tar.gz")
+            bundle=folder/("queued-"+job["actor"]+job["action"]+".tar.gz")
             sp.run(["age","-d","-i","/tmp/identity","-o",str(bundle),str(vault/job["object"])],check=True)
             with tarfile.open(bundle) as src:
                 if job["action"]=="update":
@@ -126,7 +131,7 @@ def restore():
                 else:
                     assert "uploads/test obraz.bin" in src.getnames()
                 assert any(n.startswith("database/dump.sql") for n in src.getnames())
-        log("PASS both queued archives decrypted including original pre-update plugin")
+        log("PASS scheduled and manual archives decrypted including original pre-update plugin")
         bad=folder/"bad.age"
         shutil.copyfile(encrypted,bad)
         with bad.open("r+b") as output:

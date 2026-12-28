@@ -1,0 +1,15 @@
+{
+  "version": 13,
+  "runtime": 1,
+  "files": {
+    "client.py": "3e286ad9ef0f603b1bdb26347e969b1ed75e8c25acdf35afc6d2d7971020ad81",
+    "drafts.py": "382ea63447e350b06771626461a5be0dcf1e0f1063bb217be697e15d8c74aa0b",
+    "fleetctl.py": "3b15e97508ace12710ce8fbf847d72b50e73cff23fc5c9cd442fd56b01e255a8",
+    "recovery.py": "d624ba1a53c09255f6474250237e68548768f3ff2c8f934c1c13be2a647b1045",
+    "update.sh": "de8062ba5d8c7831baf25dd9db4421077e92c1949a85e1357caf6f923b4dec3b",
+    "updater.py": "e879a4191a782f05578ac5edd016ac8de53a7b364bc5f97c1bcfbd688f1a5efd",
+    "web/app.js": "4187d3d53ac17be3accbc911fd54ea2a2d4b36cf4be78348990db014c91470c7",
+    "web/index.html": "a0547a343569e4d1a3f565fac72b77215cc591dc1682e7a77f3588d216491356",
+    "web/style.css": "3c3467245d940bc61e89648e4ccd17ad2c389548254db85b448750a72de83fbd"
+  }
+}

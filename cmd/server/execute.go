@@ -206,8 +206,9 @@ func (j *job) plan() (changes []update, err error) {
 	j.a.mu.Lock()
 	idx, fresh := j.a.releases, time.Now().Before(j.a.feedUntil)
 	j.a.mu.Unlock()
+	manual := j.w.Actor == "operator"
 	night := j.w.Night && time.Now().UTC().Hour() < 5
-	if !fresh && !night {
+	if !fresh && !night && !manual {
 		return nil, errors.New("feed_unavailable")
 	}
 	approved := map[string]bool{}
@@ -220,8 +221,8 @@ func (j *job) plan() (changes []update, err error) {
 			return
 		}
 		_, security := idx[u.Name+"@"+u.Target]
-		u.Security = fresh && security
-		if u.Security || night {
+		u.Security = !manual && fresh && security
+		if u.Security || night || manual {
 			changes = append(changes, u)
 		}
 	}

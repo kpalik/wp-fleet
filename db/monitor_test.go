@@ -102,3 +102,80 @@ func TestMonitorRoundtrip(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestManualHistory(t *testing.T) {
+	s, e := Init(filepath.Join(t.TempDir(), "fleet.db"), make([]byte, 32))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	k := []byte("synthetic-key-for-test")
+	ref, e := s.SaveIdentity(k, [32]byte{42}, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m := Monitor{Address: "demo.invalid", Login: "operator", Client: "Test O'Brian", Port: 22, HostKey: "fake", Identity: ref, Roots: []string{"/var/www"}, Argv: []string{"wp"}, Metadata: true}
+	id, e := s.AddMonitor(m)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got, secret, e := s.NextMonitor()
+	if e != nil || got.ID != id || !bytes.Equal(secret, k) || len(got.Roots) != 1 || !got.Metadata {
+		t.Fatal(got, e)
+	}
+	if again, _, _ := s.NextMonitor(); again.ID != 0 {
+		t.Fatal("too soon")
+	}
+	site := inventory.Site{Layout: "classic", Path: "/var/www/a", WP: "/bin/wp", PHP: "/bin/php", Launcher: "direct", Version: "test", Uploads: "/var/www/a/wp-content/uploads", Details: &inventory.Details{Title: "O'Brian", Home: "https://demo.invalid", Runtime: json.RawMessage(`{"php_cli":"8.3"}`), Admins: []inventory.Admin{{ID: "1", Login: "test"}}}}
+	if e = s.RecordScan(id, []inventory.Site{site}, "ok"); e != nil {
+		t.Fatal(e)
+	}
+
+	m1 := ManualRequest{Site: 1, Version: 1, Request: "one", Action: "backup", Profile: "auto", Execution: Execution{Recipient: "demo"}}
+	first, e := s.Manual(m1)
+	if e != nil || first == 0 {
+		t.Fatal(first, e)
+	}
+	if again, e := s.Manual(m1); again != first || e != nil {
+		t.Fatal("retry", e)
+	}
+	m1.Request = "two"
+	if _, e = s.Manual(m1); e != ErrPolicy {
+		t.Fatal("duplicate", e)
+	}
+	if e = s.exec("UPDATE jobs SET due_at=unixepoch()-901"); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.Enqueue(); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.expect("SELECT status FROM jobs", "cancelled"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Manual(m1); e != nil {
+		t.Fatal(e)
+	}
+	w, _, e := s.Claim()
+	if e != nil || w.Actor != "operator" || w.Profile != "auto" || w.Recipient != "demo" {
+		t.Fatal(w, e)
+	}
+	if e = s.Finish(w, "unknown", "lost"); e != nil {
+		t.Fatal(e)
+	}
+	m1.Request = "three"
+	if _, e = s.Manual(m1); e != ErrPolicy {
+		t.Fatal("unknown", e)
+	}
+	if e = s.expect("SELECT count(*) FROM execution", "0"); e != nil {
+		t.Fatal(e)
+	}
+	page, e := s.History(0)
+	var rows []struct{ ID int64 }
+	if e != nil || json.Unmarshal(page, &rows) != nil || len(rows) < 3 || !bytes.Contains(page, []byte("manual_timeout")) || !bytes.Contains(page, []byte("demo.invalid")) {
+		t.Fatal(string(page), e)
+	}
+	older, e := s.History(rows[0].ID)
+	if e != nil || bytes.Contains(older, []byte("lost")) {
+		t.Fatal(string(older), e)
+	}
+}

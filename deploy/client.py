@@ -245,7 +245,7 @@ def handler(api, unlock, code, update=None, drafts=None):
                 action=self.path[1:]
                 if action in ("sites","hosts","queue","session","profiles","wordfence"):
                     value=api("GET",action)
-                elif re.fullmatch(r"(details|execution)\?id=[1-9][0-9]*",action):
+                elif re.fullmatch(r"(?:details|execution)\?id=[1-9][0-9]*|history\?before=[0-9]{1,19}",action):
                     value=api("GET",action)
                 elif action in ("version","upgrade") and update:
                     value=update(action,body)
@@ -266,6 +266,8 @@ def handler(api, unlock, code, update=None, drafts=None):
                         return self.send(409,json.dumps({"error":"Nie udało się odczytać lub zapisać szkiców. Sprawdź rozmiar danych i profil."}).encode())
                 elif action=="suggest":
                     value=api("GET","hosting?hostname="+quote(body.decode(),safe=""))
+                elif action=="manual":
+                    value=api("POST","manual",body)
                 elif action=="unlock":
                     value=api("POST","unlock",unlock(),api("POST","challenge")["challenge"])
                 elif action=="lock":

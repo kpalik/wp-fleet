@@ -14,10 +14,11 @@
 <label>Kod sesji z terminala<input required type="password" autocomplete="off" name="code"></label><button>Połącz</button></form>
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
-<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button></nav>
+<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button></nav>
 <section id="sites"><h1>Witryny</h1><div></div></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
-<section hidden id="queue"><h1>Kolejka</h1><p>Ostatnie 100 zadań. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
+<section hidden id="history"><h1>Historia operacji</h1><p>Od najnowszych zdarzeń. Numer zadania znajdziesz też w kolejce.</p><div></div><button hidden id="older">Pokaż starsze</button></section>
+<section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
 <section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feed"></p><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button>Zapisz klucz</button> <button type="button" id="forget">Usuń klucz</button></form></section>
 <section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
 <section hidden id="add"><h1>Dodaj serwer</h1>
@@ -52,11 +53,15 @@
 </dialog>
 <label>Tożsamość SSH<input name="identity" required placeholder="Wygeneruj klucz lub wpisz default"></label>
 <button type="button" id="gen">Generuj Ed25519</button><pre id="install"></pre>
-<label>Pełne ścieżki oddzielone |<input name="roots" required placeholder="/srv/sites"></label>
+<label>Katalogi do wyszukania WordPressa<input name="roots" required aria-describedby="rootsHelp" placeholder="/home/login/domains|/home/login/apps"></label>
+<div id="rootsHelp">Na hostingu z WordPressem wejdź do katalogu strony lub folderu ze stronami i wykonaj <code>pwd -P</code>. Wklej wynik. Kilka katalogów oddziel znakiem <b>|</b>.
+<details><summary>Jak wybrać katalog?</summary>
+<p>Jedna strona: <code>/home/login/domains/sklep.pl/public_html</code>. Wszystkie witryny w jednym katalogu: <code>/home/login/domains</code>. Dla Bedrock wskaż katalog projektu z plikiem composer.json.</p>
+<p>Używaj rzeczywistych ścieżek od /, bez ~ i *. Wybierz maksymalnie 12 katalogów, które masz prawo sprawdzać. Zgoda na WP-CLI obejmie też kolejne instalacje znalezione w tych katalogach.</p></details></div>
 <label>PHP i WP-CLI<input name="argv" value="wp" required></label>
 <label><input type="checkbox" name="read_metadata"> Zezwalam na WP-CLI i odczyt danych w podanych katalogach</label>
 <button>Zapisz i zleć skan</button></form></section>
-<section hidden id="plan"><h1>Plan witryny</h1><p id="site"></p>
+<section hidden id="plan"><h1>Plan i operacje</h1><p id="site"></p>
 <form id="policy"><div class="draftBar"><button id="savePolicy" type="button">Zapisz szkic</button><output id="policyState"></output></div>
 <label><input type="checkbox" name="backup"> Regularne kopie</label>
 <label>Profil<select name="profile"></select></label><label>Odstęp w godzinach<select name="backup_hours"><option>24</option><option>48</option></select></label>
@@ -65,6 +70,10 @@
 <label>Końcowy adres HTTPS<input name="health"></label><label>Oczekiwany fragment strony<input name="marker"></label>
 <label>Zatwierdzone komponenty<input name="approved" placeholder="core, plugin:akismet, translations"></label>
 <label><input type="checkbox" name="night"> Zwykłe wydania także bez Wordfence w godzinach 00–05 UTC</label>
-<button>Zapisz plan</button></form></section>
+<button>Zapisz plan</button></form>
+<aside id="manual"><h2>Wykonaj jednorazowo</h2>
+<p>Użyj pól powyżej bez zapisywania planu. Kopia wymaga profilu i publicznego klucza age. Zachowaj klucz prywatny do odtworzenia u siebie.</p>
+<p id="updateHelp">Aktualizacja sprawdzi wskazane komponenty od razu, także poza oknem nocnym i bez Wordfence. Podaj adres HTTPS i fragment widoczny w kodzie strony. Przed zmianą powstanie pełna kopia.</p>
+<button type="button" id="backupNow">Kopia teraz</button> <button type="button" id="updateNow">Aktualizuj teraz</button></aside></section>
 <section hidden id="details"><h1>Szczegóły witryny</h1><pre></pre></section>
 </div></main></body></html>

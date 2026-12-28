@@ -34,3 +34,7 @@ Po przyznaniu dostępu potwierdzono Ubuntu na WSL2. Stare CLI nadal zgłaszało 
 - Wersjonować go.sum, lockfile frontendu, obrazy po digestach i migracje. Przed wydaniem sprawdzać licencje, podatności, SBOM i brak sekretów.
 - Testy integracyjne na atrapach SSH i jednorazowym WP z syntetycznymi danymi. Symulować błędny klucz, zerwanie po wykonaniu komendy, brak miejsca, niekompletną kopię, timeout i restart z zablokowaną bazą.
 - Na VPS nie montować socketu Dockera. Oddzielić sieć administracyjną od ruchu do hostingów i magazynu kopii. Healthcheck nie może ujawniać klientów ani uznawać stanu locked za awarię wymagającą restartu.
+
+## Wydania klienta Windows
+
+Po zmianie plików z FILES w deploy/launcher.py zwiększ numer wydania i w sandboxie wykonaj `python3 -IB deploy/launcher.py manifest 14` (przykład dla następcy 013), potem `python3 -IB lab/launcher_test.py`. Zatwierdź manifest i pliki razem. Sprawdź oba pliki Compose z opcjami -f compose.client.yaml -f compose.windows.yaml. Przy zmianach zależności, programu startowego lub zestawu plików zwiększ RUNTIME, zaktualizuj tag bootstrap w client.cmd i compose.windows.yaml i opublikuj nową paczkę. Kontener checker zapisuje sprawdzone wydania w wp-fleet-client-updates przez zmianę nazwy katalogu. Panel montuje ten wolumen tylko do odczytu. Checker nie dostaje profilu ani kopii.

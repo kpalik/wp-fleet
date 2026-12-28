@@ -14,6 +14,7 @@ import client
 from client import HTTPServer,handler,HOST
 from demo import demo
 
+manual=[]
 locked=True
 def mock(method,path,*args):
     global locked
@@ -22,6 +23,11 @@ def mock(method,path,*args):
     if path in ("lock","unlock"):
         locked=path=="lock"
         return {}
+    if path.startswith("history?"):
+        return [dict(id=i,at=123456,actor="operator",step="discover",host="scan.example",result="ok") for i in (range(101,1,-1) if path.endswith("=0") else [1])]
+    if path=="manual" and method=="POST":
+        manual.append(json.loads(args[0]))
+        return {"id":25}
     return demo(method,path,*args)
 
 def request(method,path,data=None):
@@ -72,8 +78,20 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         click("#unlock")
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("[data-tab=history]")
+        assert "scan.example" in js("return document.body.innerText")
+        click("#older")
+        assert js("return document.querySelectorAll('#history tr').length")==102
+        for action in ["backup","update"]:
+            click("[data-tab=sites]")
+            click("#sites tr:nth-child(2) button:last-child")
+            js("field('policy','recipient').value='age1'+'x'.repeat(58);field('policy','health').value='https://demo.example';field('policy','marker').value='test';field('policy','approved').value='core'")
+            click("#"+action+"Now")
+            assert manual[-1]["action"]==action and "#25" in js("return document.body.innerText")
+        print("PASS history pagination, backup and update")
+        click("[data-tab=sites]")
         click("#sites tr:nth-child(3) button:last-child")
-        assert js("return document.querySelector('[name=update]').disabled")
+        assert js("return document.querySelector('[name=update]').disabled && document.querySelector('#updateNow').hidden")
         js("field('policy','marker').value='partial plan'")
         click("#savePolicy")
         click("[data-tab=queue]")

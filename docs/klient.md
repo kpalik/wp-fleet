@@ -1,6 +1,6 @@
 # Panel na komputerze operatora
 
-Masz już komunikat „Serwer przygotowany” po uruchomieniu install.sh na VPS? Zostaw otwartą sesję SSH. Kolejne kroki wykonuj **na własnym komputerze**. Wersja serwera 009 obsługuje tego klienta bez reinstalacji. Starszy komunikat sugerujący fleetctl.py możesz pominąć.
+Masz już komunikat „Serwer przygotowany” po uruchomieniu install.sh na VPS? Zostaw otwartą sesję SSH. Kolejne kroki wykonuj **na własnym komputerze**. Jeśli masz już starszy serwer, [zaktualizuj go w panelu](aktualizacja-serwera.md), aby korzystać z historii i ręcznych zleceń. Starszy komunikat sugerujący fleetctl.py możesz pominąć.
 
 Jeżeli masz już sparowany profil Tk lub WSL i działającą bazę, pozostań przy [dotychczasowym kliencie](instalacja.md#klient-tk). Nowy kreator obsługuje pierwsze parowanie. Nie usuwaj istniejących certyfikatów i nie inicjuj ponownie bazy.
 
@@ -16,6 +16,16 @@ git pull --ff-only
 ```
 
 Pierwszy start buduje obraz. Gdy pojawi się pytanie o hasło, przejdź do kreatora poniżej. Podczas wpisywania hasła terminal niczego nie pokazuje.
+
+### Kolejne uruchomienia w Windows
+
+Przy przejściu z 012 pobierz paczkę 013 jeden raz. Zachowaj stary folder operator-backups i użyj tego samego silnika Docker. Profil pozostaje w wolumenie wp-fleet-operator. Przy starcie **client.cmd** sprawdza wydanie na GitHub. Wpisz **t**, aby zaakceptować, albo naciśnij Enter, żeby pominąć. Nie potrzebujesz Git. Awaria sieci po pierwszej budowie pozwala użyć ostatniej sprawnej wersji. Uruchomienie `.\client.cmd lokalnie` z PowerShell wybiera wersję z paczki. Nowa wersja środowiska uruchomieniowego może wymagać nowego ZIP-a.
+
+Aktualizator pobiera manifest i pliki przez HTTPS z kpalik/wp-fleet. Porównuje SHA-256 z manifestem z tego samego repozytorium. Nie ma niezależnego podpisu wydania. Zaakceptowany klient ma dostęp do profilu operatora. Potwierdzaj wydania tylko jeśli ufasz repozytorium.
+
+### Katalogi do skanowania
+
+Zaloguj się przez SSH na hosting WordPressa, przejdź do katalogu witryny lub katalogu nadrzędnego i wykonaj `pwd -P`. Wklej wynik, np. `/home/login/domains`. Przy kilku lokalizacjach użyj `/home/login/domains|/srv/www`. Dozwolone jest do 12 pełnych ścieżek bez gwiazdek i tyldy. Nie wskazuj katalogu instalacji WP Fleet na VPS.
 
 ## macOS i Linux
 

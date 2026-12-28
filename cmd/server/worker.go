@@ -18,6 +18,7 @@ import (
 	"wp-fleet/internal/maintenance"
 )
 
+var requestRE = regexp.MustCompile("^[0-9a-f-]{36}$")
 var recipientRE = regexp.MustCompile("^age1[0-9a-z]{58}$")
 
 func validExecution(x db.Execution, update bool) bool {
@@ -46,6 +47,41 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	var err error
 	switch r.URL.Path {
+	case "/v1/history":
+		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		raw, err = a.store.History(before)
+	case "/v1/manual":
+		var m db.ManualRequest
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&m) != nil || decoder.Decode(new(any)) != io.EOF || !validExecution(m.Execution, m.Action == "update") || !requestRE.MatchString(m.Request) || len(m.Approved) > 100 || (m.Action != "backup" && m.Action != "update") {
+			w.WriteHeader(400)
+			return
+		}
+		if m.Action == "update" {
+			actionable := false
+			for _, component := range m.Approved {
+				if component != "translations" {
+					actionable = true
+				}
+			}
+			if !actionable {
+				w.WriteHeader(400)
+				return
+			}
+		}
+		id, e := a.store.Manual(m)
+		if errors.Is(e, db.ErrPolicy) {
+			w.WriteHeader(409)
+			return
+		}
+		if e != nil {
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(202)
+		json.NewEncoder(w).Encode(map[string]int64{"id": id})
+		return
 	case "/v1/queue":
 		raw, err = a.store.Queue()
 	case "/v1/execution":

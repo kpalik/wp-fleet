@@ -15,3 +15,5 @@ button:disabled{opacity:.55;cursor:wait}#versions:empty,output:empty{display:non
 dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:#192f45}dialog::backdrop{background:#10293eaa}
 #trustAddress{font-size:18px;overflow-wrap:anywhere}#trustDigest{background:#e8f3f1;padding:12px;font-size:15px}footer{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}#rejectHost{background:#e6edf2;color:#233c50}
 .draftBar{position:sticky;top:0;background:#f3f6fa;padding:12px;border-radius:8px}.draftBar button{background:#365067;padding:7px 12px}.draftBar output{font-size:13px;font-weight:500}
+#rootsHelp{font-size:14px;color:#365067;background:#eff4f8;border-radius:8px;padding:12px 16px}#rootsHelp summary{margin-top:8px}
+#manual{background:#eff4f8;border-radius:10px;padding:12px 20px;margin-top:20px}#manual h2{margin:0}#history td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:190px}#older{margin-top:16px}

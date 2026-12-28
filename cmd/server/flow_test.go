@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -76,7 +77,23 @@ func TestQueueWordPress(t *testing.T) {
 	}
 	recipient, _ := os.ReadFile("/tmp/recipient")
 	payload, _ := json.Marshal(map[string]any{"site_id": 1, "version": 1, "backup": true, "update": true, "profile": "uploads", "recipient": strings.TrimSpace(string(recipient)), "approved": []string{"plugin:fleet-fixture"}, "health": "https://fleet.test/", "marker": "FleetLab"})
-	call("PUT", "automation", payload)
+	if os.Getenv("WP_FLEET_MANUAL") == "1" {
+		call("DELETE", "wordfence", nil)
+		for i, action := range []string{"backup", "update"} {
+			var m db.ManualRequest
+			if err := json.Unmarshal(payload, &m); err != nil {
+				t.Fatal(err)
+			}
+			m.Action = action
+			m.Request = fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+			data, _ := json.Marshal(m)
+			if !bytes.Equal(call("POST", "manual", data), call("POST", "manual", data)) {
+				t.Fatal("duplicate")
+			}
+		}
+	} else {
+		call("PUT", "automation", payload)
+	}
 	checks := 0
 	health := func(ctx context.Context, address, marker string) error {
 		checks++
@@ -99,6 +116,9 @@ func TestQueueWordPress(t *testing.T) {
 	for range 3 {
 		a.workOnce(connect, health, backup.Volume{Dir: "/backups", ID: "test", Reserve: 64 << 20})
 	}
+	if !bytes.Contains(call("GET", "history?before=0", nil), []byte("plugin:fleet-fixture")) {
+		t.Fatal("history")
+	}
 	q := call("GET", "queue", nil)
 	var rows []struct{ Status, Code, Object string }
 	if json.Unmarshal(q, &rows) != nil || len(rows) != 2 || rows[0].Code != "updated_1" || rows[1].Code != "verified" || checks != 2 {
@@ -112,5 +132,5 @@ func TestQueueWordPress(t *testing.T) {
 	if err = os.WriteFile("/tmp/queue-results", q, 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Log("PASS Wordfence fixture, SQLCipher queue, automated uploads backup, full pre-update backup, real WP-CLI update and HTTP")
+	t.Log("PASS SQLCipher queue, uploads backup, full pre-update backup, real WP-CLI update and HTTP")
 }

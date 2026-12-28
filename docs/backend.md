@@ -48,3 +48,7 @@ Dla nowej VM z katalogu projektu wykonać `sbx create --name wp-fleet-dev --stat
 ## Automatyzacja 009
 
 Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/execution?id=1 ustawienia witryny. PUT /v1/automation zapisuje plan z kontrolą wersji. Przykład w cmd/server/flow_test.go. PUT /v1/wordfence przyjmuje surowe bajty tokenu (8–4096 drukowalnych znaków ASCII bez spacji), DELETE usuwa go, GET zwraca tylko stan, czas i licznik. [Zasady wykonania](automatyzacja.md).
+
+## Operacje jednorazowe i dziennik (013)
+
+Po odblokowaniu bazy GET /v1/history?before=0 zwraca do 100 zdarzeń malejąco według id. Kolejną stronę pobierz z before ustawionym na ostatnie id. POST /v1/manual przyjmuje site_id, version, request_id (UUID), action (backup lub update), profile i recipient. Dla update podaj też health, marker i approved z ustawień automatyzacji. Ponowienie tego samego request_id dla tej samej witryny i akcji daje identyfikator pierwotnego zadania. HTTP 202 oznacza przyjęcie. HTTP 409 oznacza konflikt, np. istniejące zadanie, stary skan lub niewłaściwy profil. Wynik pobierz z GET /v1/queue.

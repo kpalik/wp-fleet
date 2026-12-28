@@ -1,6 +1,6 @@
 # WP Fleet
 
-WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 012 jest przeznaczony do prób na własnych witrynach testowych.
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 013 jest przeznaczony do prób na własnych witrynach testowych.
 
 ## Szybki start
 
@@ -8,6 +8,10 @@ WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan
 2. **Na komputerze** uruchom Docker z Compose. Pobierz i rozpakuj [ZIP](https://github.com/kpalik/wp-fleet/archive/refs/heads/main.zip). Na Windows kliknij **client.cmd**, na macOS lub Linuksie uruchom `sh client.sh`. [Kreator krok po kroku](docs/klient.md) prowadzi przez parowanie i zabezpieczenie profilu.
 3. Przy pierwszym parowaniu wklej linię WPF1 z instalatora albo wpisz parametry SSH oraz katalog instalacyjny ręcznie. [Szyfrowana kopia profilu](docs/klient.md#na-drugim-komputerze) umożliwia przeniesienie panelu na drugi komputer.
 4. Po starcie otwórz panel pod adresem `http://127.0.0.1:18765`. Wklej kod z terminala i odblokuj bazę. Przed włączeniem planu sprawdź [zasady automatyzacji](docs/automatyzacja.md).
+
+**Masz wersję 012?** Rozpakuj raz klienta 013 i uruchom `client.cmd` w tym samym Dockerze. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md). Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+
+Po skanie otwórz **Historię**. W **Witryny → Plan i operacje** możesz wykonać kopię lub zlecić aktualizację bez aktywowania planu. [Instrukcja i wymagania](docs/automatyzacja.md).
 
 ![Panel lokalny z przykładowymi witrynami](preview/browser.png)
 

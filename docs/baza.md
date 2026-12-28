@@ -1,5 +1,7 @@
 # Baza operacyjna
 
+[010](../db/migrations/010_manual.sql) dodaje manual_runs (jednorazowy profil i ustawienia JSON przypisane do jobs), widok run_settings i reguły rozpoczęcia oraz rejestracji zmiany. Wspólny mechanizm kontroluje wersję polityki i pełną kopię. Historia korzysta z istniejących events, jobs, backups i changes. Nazwy hosta i ścieżki są odczytywane z bieżącej inwentaryzacji.
+
 [009](../db/migrations/009_queue.sql) dodaje singleton wordfence (token i stan synchronizacji) oraz execution (odbiorca age, test strony, lista komponentów, tryb nocny i zegar godzinny). Migracja wyłącza wcześniejsze plany. Po aktualizacji sprawdź i zatwierdź je ponownie. Wykonawca korzysta z jobs, events, backups i changes. [Reguły](automatyzacja.md).
 
 [005](../db/migrations/005_automation.sql) dodaje wybór automatyki, typ instalacji, wersję decyzji i zakres kopii. [006](../db/migrations/006_profiles.sql) wprowadza profile i ścieżki kopii. [007](../db/migrations/007_inventory_schedule.sql) przechowuje metadane witryny i interwały. [008](../db/migrations/008_monitor.sql) zapisuje stan monitoringu, wersje oprogramowania i termin następnego skanu. Widok due_automation zwraca prace dopuszczone przez politykę. Nie uruchamia ich.
@@ -30,6 +32,7 @@ erDiagram
   hosts ||--o{ jobs : obsluguje
   sites o|--o{ jobs : cel
   jobs o|--o{ events : rejestruje
+  jobs ||--o| manual_runs : ustawienia
   jobs ||--o{ backups : tworzy
   sites ||--o{ backups : chroni
   jobs ||--o{ changes : zmienia

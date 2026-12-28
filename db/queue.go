@@ -52,6 +52,9 @@ func (s *Store) Recover() error {
 func (s *Store) Enqueue() error {
 	return s.transaction(func() error {
 		return s.exec(`
+ INSERT INTO events(job_id,at,actor,step,outcome,code) SELECT id,unixepoch(),'scheduler','expire','skipped','manual_timeout'
+ FROM jobs WHERE actor='operator' AND status='queued' AND due_at<unixepoch()-900 AND id IN (SELECT job_id FROM manual_runs);
+ UPDATE jobs SET status='cancelled',finished_at=unixepoch() WHERE actor='operator' AND status='queued' AND due_at<unixepoch()-900 AND id IN (SELECT job_id FROM manual_runs);
  INSERT OR IGNORE INTO jobs(request_id,host_id,site_id,action,actor,due_at,policy_version)
  SELECT 'plan-'||d.site_id||'-'||d.action||'-'||d.next_due||'-'||d.policy_version,d.host_id,d.site_id,d.action,'scheduler',d.next_due,d.policy_version
  FROM due_automation d JOIN execution e ON e.site_id=d.site_id
@@ -68,9 +71,9 @@ func (s *Store) Enqueue() error {
 }
 
 type Work struct {
-	ID, Site, Version                                int64
-	Action, Layout, Path, WP, PHP, Launcher, Profile string
-	Host                                             Monitor
+	ID, Site, Version                                       int64
+	Actor, Action, Layout, Path, WP, PHP, Launcher, Profile string
+	Host                                                    Monitor
 	Execution
 }
 
@@ -78,16 +81,16 @@ func (s *Store) Claim() (Work, []byte, error) {
 	var w Work
 	var key []byte
 	err := s.transaction(func() error {
-		raw, err := s.scalar(`SELECT json_object('id',j.id,'site',j.site_id,'version',j.policy_version,'action',j.action,
- 'layout',s.layout,'path',s.path,'wp',s.wp_path,'php',s.php_path,'launcher',s.launcher,'profile',CASE j.action WHEN 'update' THEN 'full' ELSE s.backup_profile END,
+		raw, err := s.scalar(`SELECT json_object('id',j.id,'site',j.site_id,'version',j.policy_version,'action',j.action,'actor',j.actor,
+ 'layout',s.layout,'path',s.path,'wp',s.wp_path,'php',s.php_path,'launcher',s.launcher,'profile',CASE j.action WHEN 'update' THEN 'full' ELSE x.profile END,
  'host',json_object('id',h.id,'address',h.address,'port',h.port,'login',h.login,'host_key',h.host_key),
  'recipient',x.recipient,'health',x.health_url,'marker',x.marker,'approved',json(x.approved),'night',json(CASE x.night WHEN 1 THEN 'true' ELSE 'false' END))
- FROM jobs j JOIN sites s ON j.site_id=s.id JOIN hosts h ON s.host_id=h.id JOIN execution x ON x.site_id=s.id
+ FROM jobs j JOIN sites s ON j.site_id=s.id JOIN hosts h ON s.host_id=h.id JOIN run_settings x ON x.job_id=j.id
  JOIN eligible_actions e ON e.site_id=s.id AND e.policy_version=j.policy_version
  JOIN host_monitor m ON m.host_id=j.host_id AND m.result='ok' AND m.read_metadata=1 AND m.checked_at>=unixepoch()-7200
- WHERE j.status='queued' AND j.due_at<=unixepoch() AND j.actor='scheduler'
+ WHERE j.status='queued' AND j.due_at<=unixepoch() AND j.actor IN ('scheduler','operator') AND (j.actor='scheduler' OR j.due_at>=unixepoch()-900)
  AND NOT EXISTS(SELECT 1 FROM jobs j2 WHERE j2.host_id=j.host_id AND j2.status IN ('running','unknown'))
- ORDER BY j.due_at,j.id LIMIT 1`)
+ ORDER BY j.actor='operator' DESC,j.due_at,j.id LIMIT 1`)
 		if err != nil || raw == "" {
 			return err
 		}
@@ -106,7 +109,7 @@ func (s *Store) StillAllowed(w Work) bool {
 	return s.expect(fmt.Sprintf("SELECT count(*) FROM eligible_actions e JOIN jobs j ON e.site_id=j.site_id WHERE j.id=%d AND e.policy_version=%d AND j.status='running' AND j.lease_until>unixepoch()", w.ID, w.Version), "1") == nil
 }
 func (s *Store) Event(w Work, step, outcome, code string) error {
-	return s.exec(fmt.Sprintf("INSERT INTO events(job_id,at,actor,step,outcome,code) VALUES(%d,unixepoch(),'scheduler',%s,%s,%s)", w.ID, lit(step), lit(outcome), lit(code)))
+	return s.exec(fmt.Sprintf("INSERT INTO events(job_id,at,actor,step,outcome,code) VALUES(%d,unixepoch(),(SELECT actor FROM jobs WHERE id=%[1]d),%[2]s,%[3]s,%[4]s)", w.ID, lit(step), lit(outcome), lit(code)))
 }
 func (s *Store) Finish(w Work, status, code string) error {
 	return s.transaction(func() error {
@@ -137,7 +140,7 @@ func (s *Store) Applied(w Work, name string) error {
 	return s.exec(fmt.Sprintf("UPDATE changes SET actual_version=target_version WHERE job_id=%d AND component=%s; UPDATE host_monitor SET next_check=unixepoch() WHERE host_id=%d", w.ID, lit(name), w.Host.ID))
 }
 func (s *Store) Queue() (json.RawMessage, error) {
-	v, e := s.scalar(`SELECT json_group_array(json_object('id',id,'path',path,'action',action,'status',status,'due',due_at,'code',code,'object',object_ref))
+	v, e := s.scalar(`SELECT json_group_array(json_object('id',id,'path',path,'actor',actor,'action',action,'status',status,'due',due_at,'code',code,'object',object_ref))
  FROM (SELECT j.*,s.path,(SELECT code FROM events WHERE job_id=j.id ORDER BY id DESC LIMIT 1) AS code,
  (SELECT object_ref FROM backups WHERE job_id=j.id LIMIT 1) AS object_ref FROM jobs j JOIN sites s ON j.site_id=s.id ORDER BY j.id DESC LIMIT 100)`)
 	return json.RawMessage(v), e
