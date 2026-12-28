@@ -1,6 +1,6 @@
 # WP Fleet
 
-WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 011 jest przeznaczony do prób na własnych witrynach testowych.
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 012 jest przeznaczony do prób na własnych witrynach testowych.
 
 ## Szybki start
 
@@ -12,6 +12,9 @@ WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan
 ![Panel lokalny z przykładowymi witrynami](preview/browser.png)
 
 ## Dokumentacja
+
+- [Aktualizacja serwera z panelu](docs/aktualizacja-serwera.md)
+- [Pierwsze połączenie SSH i szkice](docs/klient.md#pierwsze-połączenie-z-hostingiem-wordpress)
 
 - [Instalacja na VPS i uruchomienie panelu](docs/instalacja.md)
 - [Praca operatora, monitoring i poprawki bezpieczeństwa](docs/monitoring.md)

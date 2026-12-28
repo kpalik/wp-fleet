@@ -4,20 +4,52 @@
 <body><header><strong>WP Fleet</strong><span id="status">Panel lokalny</span><button hidden id="refresh">Odśwież</button><button hidden id="lock">Zablokuj</button></header>
 <main>
 <p role="alert" hidden id="error"></p>
+<details id="maintenance" hidden>
+<summary>Aktualizacja WP Fleet na VPS</summary>
+<p>Sprawdź wersję z gałęzi main w kpalik/wp-fleet. Zanim wdrożysz zmiany, poczekaj na zakończenie zadań i zablokuj bazę. W trakcie aktualizacji pozostaw otwarte okno klienta.</p>
+<button id="checkVersion">Sprawdź wersję</button> <button hidden id="upgrade">Zaktualizuj serwer</button>
+<p id="versions" role="status"></p>
+</details>
 <form id="signin" class="card"><small>POŁĄCZENIE SSH</small><h1>Panel operatora</h1>
 <label>Kod sesji z terminala<input required type="password" autocomplete="off" name="code"></label><button>Połącz</button></form>
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
-<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="wordfence">Wordfence</button><button data-tab="add">+ Dodaj serwer</button></nav>
+<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button></nav>
 <section id="sites"><h1>Witryny</h1><div></div></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="queue"><h1>Kolejka</h1><p>Ostatnie 100 zadań. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
 <section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feed"></p><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button>Zapisz klucz</button> <button type="button" id="forget">Usuń klucz</button></form></section>
+<section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
 <section hidden id="add"><h1>Dodaj serwer</h1>
-<form id="host"><label>Klient<input name="client" required></label><label>Adres hostingu<input name="address" required></label>
+<form id="host"><div class="draftBar"><button id="saveHost" type="button">Zapisz szkic</button> <button id="newHost" type="button">Nowy formularz</button><output id="hostState"></output></div><label>Klient<input name="client" required></label><label>Adres hostingu<input name="address" required></label>
 <button type="button" id="hint">Podpowiedz ustawienia</button><p id="suggestion"></p>
-<label>Port SSH<input type="number" name="port" value="22" required min="1" max="65535"></label><label>Login SSH<input name="login" required></label>
-<label>Zweryfikowany klucz hosta<input name="host_key" placeholder="ssh-ed25519 …" required></label>
+<label>Port SSH<input inputmode="numeric" name="port" value="22" required pattern="[0-9]{1,5}"></label><label>Login SSH<input name="login" required></label>
+<fieldset id="trust"><legend>Tożsamość serwera SSH</legend>
+<button id="firstContact" type="button">Połącz i pokaż odcisk</button>
+<output id="trustState">Możesz też potwierdzić odcisk przy zapisie. Klient pobiera klucz bez logowania.</output>
+<details id="manualKey"><summary>Mam już klucz lub odcisk z MobaXterm</summary>
+<label>Zweryfikowany klucz hosta<input name="host_key" aria-describedby="keyHelp fingerprint" placeholder="ssh-ed25519 … lub wpis MobaXterm"></label>
+<button hidden type="button" id="verifyHost">Sprawdź odcisk MobaXterm</button>
+<div id="keyHelp">W zaufanej konsoli <b>hostingu z WordPressem</b> wykonaj
+<code>cat /etc/ssh/ssh_host_ed25519_key.pub</code>
+<button id="copyCommand" type="button">Kopiuj polecenie</button>
+<p>Wklej całą linię z pliku .pub. Komentarz pominiemy. Użyj klucza serwera SSH, nie klucza logowania użytkownika ani samego odcisku SHA256.</p>
+<details><summary>MobaXterm lub zapisany klucz OpenSSH</summary>
+<p>W MobaXterm sprawdź plik <code>%APPDATA%\MobaXterm\MobaXterm.ini</code> (w wersji przenośnej także obok programu). Z sekcji <b>[SSH_Hostkeys]</b> wklej tylko jeden wcześniej zweryfikowany wpis <code>sha256-ssh-ed25519@22:host=…</code> i kliknij <b>Sprawdź odcisk MobaXterm</b>. Klient pobierze klucz publiczny bez logowania i porówna odcisk. Obsługiwany jest też format <code>ssh-ed25519@22:host=0x…,0x…</code>. Wpisz zgodny adres i port powyżej. Nie wklejaj całego pliku INI.</p>
+<p>W lokalnym terminalu OpenSSH wpisz <code>ssh-keygen -F host</code> lub <code>ssh-keygen -F "[host]:2222"</code>, podstawiając właściwy adres i port. Wklej jedną pasującą linię z kluczem, bez nagłówka zaczynającego się od #.</p></details>
+<details><summary>Brak dostępu do pliku?</summary>
+<p>Poproś hosting o publiczny klucz hosta SSH dla wskazanego adresu i portu. W przypadku oddzielnej bramy SSH potrzebujesz klucza bramy. Porównaj odcisk poniżej z odciskiem z zaufanego panelu lub od administratora.</p></details>
+<output id="fingerprint"></output></div></details></fieldset>
+<dialog id="acceptHost" aria-labelledby="trustTitle">
+<small>PIERWSZE POŁĄCZENIE SSH</small>
+<h1 id="trustTitle">Czy ufasz temu serwerowi?</h1>
+<strong id="trustAddress"></strong>
+<p>Odcisk klucza hosta Ed25519</p>
+<code id="trustDigest"></code>
+<p>Porównaj odcisk z zaufanym źródłem, jeśli jest dostępne. Bez porównania możesz zaakceptować serwer podszywający się pod właściwy.</p>
+<p>Po zapisaniu hostingu WP Fleet będzie wymagał tego klucza przy każdym połączeniu.</p>
+<footer><button id="rejectHost" type="button" autofocus>Odrzuć</button><button id="approveHost" type="button">Zaufaj temu kluczowi</button></footer>
+</dialog>
 <label>Tożsamość SSH<input name="identity" required placeholder="Wygeneruj klucz lub wpisz default"></label>
 <button type="button" id="gen">Generuj Ed25519</button><pre id="install"></pre>
 <label>Pełne ścieżki oddzielone |<input name="roots" required placeholder="/srv/sites"></label>
@@ -25,7 +57,7 @@
 <label><input type="checkbox" name="read_metadata"> Zezwalam na WP-CLI i odczyt danych w podanych katalogach</label>
 <button>Zapisz i zleć skan</button></form></section>
 <section hidden id="plan"><h1>Plan witryny</h1><p id="site"></p>
-<form id="policy">
+<form id="policy"><div class="draftBar"><button id="savePolicy" type="button">Zapisz szkic</button><output id="policyState"></output></div>
 <label><input type="checkbox" name="backup"> Regularne kopie</label>
 <label>Profil<select name="profile"></select></label><label>Odstęp w godzinach<select name="backup_hours"><option>24</option><option>48</option></select></label>
 <label>Publiczny klucz kopii age<input name="recipient" placeholder="age1…"></label>

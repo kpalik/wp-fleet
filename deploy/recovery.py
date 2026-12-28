@@ -17,6 +17,7 @@ MAGIC = b"WP-FLEET-OPERATOR-1\n"
 FILES = (".ssh/config",".ssh/control",".ssh/control.pub",".ssh/known_hosts",
          "profile/device.key","profile/device.crt","profile/database.wrap",
          "profile/port","profile/server.crt","profile/initialized")
+OPTIONAL=("installation","profile/drafts.bin")
 LIMIT = 1024*1024
 
 
@@ -44,7 +45,8 @@ def snapshots():
 
 
 def save(home,password):
-    payload=json.dumps({f:b64encode((home/f).read_bytes()).decode() for f in FILES},
+    fields=FILES+tuple(f for f in OPTIONAL if (home/f).exists())
+    payload=json.dumps({f:b64encode((home/f).read_bytes()).decode() for f in fields},
                        separators=(",",":")).encode()
     existing=snapshots()
     if existing:
@@ -77,7 +79,7 @@ def save(home,password):
 
 
 def empty(home):
-    return not (home/"profile").exists() and not any((home/".ssh").iterdir())
+    return not (home/"installation").exists() and not (home/"profile").exists() and not any((home/".ssh").iterdir())
 
 
 def restore(home,source,password):
@@ -85,9 +87,11 @@ def restore(home,source,password):
         raise ValueError("Odtwarzanie wymaga pustego profilu.")
     try:
         record=json.loads(load(source,password))
-        if not isinstance(record,dict) or set(record)!=set(FILES):
+        if not isinstance(record,dict) or not set(FILES)<=set(record)<=set(FILES+OPTIONAL):
             raise ValueError("Niekompletna kopia.")
-        files={f:b64decode(record[f],validate=True) for f in FILES}
+        files={f:b64decode(record[f],validate=True) for f in record}
+        if "installation" in files and not files["installation"].decode().isprintable():
+            raise ValueError("Niepoprawna ścieżka instalacji.")
     except (TypeError,json.JSONDecodeError) as exc:
         raise ValueError("Błędny format profilu.") from exc
     # A portable snapshot must never introduce ProxyCommand, Include, Match etc.
@@ -110,8 +114,12 @@ def restore(home,source,password):
             raise ValueError("Istnieje profil. Przerwano.")
         (stage/".ssh").replace(home/".ssh")
         try:
+            if "installation" in files:
+                (stage/"installation").rename(home/"installation")
             (stage/"profile").rename(home/"profile")
         except OSError:
+            if "installation" in files and (home/"installation").exists():
+                (home/"installation").rename(stage/"installation")
             (home/".ssh").rename(stage/".ssh")
             (home/".ssh").mkdir(mode=0o700)
             raise

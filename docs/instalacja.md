@@ -1,4 +1,4 @@
-# Instalacja pilotażu 011.1
+# Instalacja pilotażu 012
 
 **Jeśli serwer jest już przygotowany, przejdź do [instalacji klienta na Windows, macOS lub Linux](klient.md).**
 
@@ -62,6 +62,8 @@ Kliknij **Odblokuj**. Po zamknięciu panelu tunel znika, a odblokowanie pozostaj
 
 ## 3. Klucze do hostingów
 
+W panelu 012 wystarczy zaakceptować [odcisk hosta](klient.md#pierwsze-połączenie-z-hostingiem-wordpress). Dane można uzupełniać w szkicu. [Aktualizację samego serwera](aktualizacja-serwera.md) uruchamia się z panelu.
+
 Domyślnie generuj osobny Ed25519 na konto. W zakładce Dodaj serwer wklej otrzymaną komendę do już zalogowanej powłoki konta hostingowego. Polecenie dopisuje część publiczną z restrict i nie duplikuje istniejącego klucza. Restrict blokuje m.in. przekierowania i PTY, ale nadal pozwala uruchamiać polecenia konta. Jeżeli dostawca zarządza kluczami przez panel, skorzystaj z jego mechanizmu. Nie wklejaj prywatnych kluczy do czatu.
 
 W poprzednim kliencie Tk wspólny klucz można zaimportować raz na komputerze operatora, jeśli masz odpowiadającą część prywatną. Przykład:
@@ -70,7 +72,7 @@ W poprzednim kliencie Tk wspólny klucz można zaimportować raz na komputerze o
 python3 deploy/fleetctl.py import wp-fleet --default --key ~/.ssh/hosting
 ```
 
-Następnie wybierz **Użyj domyślnego**. Import zwykłego klucza z hasłem używa tymczasowej kopii w /dev/shm i zapyta o hasło w terminalu. Oryginał pozostaje bez zmian. Klucze sprzętowe i wymagające interaktywnego MFA nie są obsługiwane. Wewnątrz SQLCipher klucz roboczy nie ma dodatkowego hasła. Przejęcie odblokowanego VPS umożliwia użycie kluczy. Publiczny klucz hosta podany w formularzu jest czymś innym niż klucz logowania. Wymagany jest typ i zawartość base64, np. ssh-ed25519 oraz odpowiedni klucz z panelu hostingu, bez komentarza.
+Następnie wybierz **Użyj domyślnego**. Import zwykłego klucza z hasłem używa tymczasowej kopii w /dev/shm i zapyta o hasło w terminalu. Oryginał pozostaje bez zmian. Klucze sprzętowe i wymagające interaktywnego MFA nie są obsługiwane. Wewnątrz SQLCipher klucz roboczy nie ma dodatkowego hasła. Przejęcie odblokowanego VPS umożliwia użycie kluczy. Publiczny klucz hosta podany w formularzu jest czymś innym niż klucz logowania. W kliencie Tk wymagany jest typ i zawartość base64, np. ssh-ed25519 oraz odpowiedni klucz z panelu hostingu, bez komentarza.
 
 ## 4. Dlaczego SSH
 

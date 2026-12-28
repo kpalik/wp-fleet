@@ -71,3 +71,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 
 - Po zgłoszeniu błędu 125 podczas pair uzależniono limit CPU od obsługi CFS i umożliwiono [wznowienie z pierwotnym certyfikatem](instalacja.md#przerwane-parowanie-i-błąd-nanocpus). Obraz API, klient i schemat bazy bez zmian.
 - W Docker Sandbox lab/install_test.py przeszedł dla TEST_CFS=yes, no oraz reject. Odpowiedź o braku CFS i błąd NanoCPUs zasymulowano przez lokalny wrapper CLI. Kontenery, limity sprawdzone przez inspect, SQLCipher i mTLS były rzeczywiste. Potwierdzono odmowę przy innym certyfikacie, istniejącym kontenerze lub bazie oraz brak ponowienia przy niezwiązanym błędzie 125. Nie zmieniano konfiguracji zewnętrznego VPS.
+
+## Pilotaż 012
+
+- [Aktualizacja VPS](aktualizacja-serwera.md) korzysta z SSH, sprawdza Git, zatrzymuje poprzednią usługę po budowie, zapisuje kopię wolumenu i wymaga potwierdzenia mTLS. Dodano zapamiętanie katalogu w profilu i jego kopii. Schemat SQL pozostaje 009.
+- [Panel](klient.md) pozwala akceptować lub odrzucać pierwszy klucz SSH, obsługuje zapis OpenSSH i wybrane formaty Ed25519 MobaXterm. Dodano lokalne szyfrowane szkice hostów i planów.
+- Testy w Docker Sandbox objęły automatyczny i ręczny zapis, powrót do szkiców, weryfikację odcisku na izolowanym SSH, zmianę portu, odmowę przy niezgodnym odcisku oraz odtworzenie profilu ze ścieżką. Chromium pracowało na atrapach usług. TEST_UPGRADE=1 w lab/install_test.py korzystało z lokalnego Git i Bash zamiast GitHub oraz transportu SSH. Sprawdzono rzeczywiste obrazy, odmowę po zmianie wersji i przy lokalnych plikach, przywrócenie poprzedniego kontenera po wymuszonej awarii, udane wdrożenie i odblokowanie SQLCipher.

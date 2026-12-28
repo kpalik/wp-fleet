@@ -1,5 +1,6 @@
 """Run in the disposable browser image on an isolated network."""
 import base64
+import json
 import http.client
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import threading
 import time
 
 sys.path.insert(0,"/src/deploy")
+import client
 from client import HTTPServer,handler,HOST
 from demo import demo
 
@@ -30,7 +32,16 @@ def request(method,path,data=None):
     assert response.status==200,result
     return result
 
-server=HTTPServer(("127.0.0.1",18765),handler(mock,lambda:b"test","sample"))
+def update(action,body):
+    return {"current":"a"*40,"latest":"b"*40,"image":"unknown" if action=="version" else "b"*40}
+saved={}
+def drafts(action,body):
+    if action=='drafts':return list(saved.values())
+    item=json.loads(body)
+    if action=='save-draft':saved[item['id']]=item
+    else:saved.pop(item['id'],None)
+    return {}
+server=HTTPServer(("127.0.0.1",18765),handler(mock,lambda:b"test","sample",update,drafts))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 for origin,code in [("https://example.invalid","sample"),("http://"+HOST,"wrong")]:
     c=http.client.HTTPConnection(HOST)
@@ -51,13 +62,63 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
             assert js("return document.getElementById('error').hidden"),js("return document.body.innerText")
         js("document.querySelector('input').value='sample'")
         click("#signin button")
+        click("#maintenance summary")
+        click("#checkVersion")
+        assert js("return !document.querySelector('#upgrade').hidden")
+        js("window.confirm=()=>true")
+        click("#upgrade")
+        assert js("return document.querySelector('#versions').textContent.includes('Wersja aktualna')")
+        click("#maintenance summary")
         click("#unlock")
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#sites tr:nth-child(3) button:last-child")
         assert js("return document.querySelector('[name=update]').disabled")
+        js("field('policy','marker').value='partial plan'")
+        click("#savePolicy")
         click("[data-tab=queue]")
         click("[data-tab=wordfence]")
+        click("[data-tab=add]")
+        js("field('host','client').value='incomplete';field('host','client').dispatchEvent(new Event('input',{bubbles:true}))")
+        time.sleep(1)
+        assert len(saved)==2
+        click("#newHost")
+        click("#draftNav")
+        click("#draftList tr:nth-child(3) button")
+        assert js("return field('host','client').value")=="incomplete"
+        click("#draftNav")
+        click("#draftList tr:nth-child(2) button")
+        assert js("return field('policy','marker').value")=="partial plan"
+        print("PASS draft autosave, incomplete hosting, policy restoration")
+        click("[data-tab=add]")
+        js("field('host','address').value='demo.example'")
+        # Public Ed25519 generator encoded per RFC 8032.
+        sample="ssh-ed25519@22:demo.example=0x216936d3cd6e53fec0a4e231fdd6dc5c692cc7609525a7b2c9562d608f25d51a,0x"+"66"*31+"58"
+        wire=bytes.fromhex("0000000b")+b"ssh-ed25519"+bytes.fromhex("0000002058"+"66"*31)
+        normalized="ssh-ed25519 "+base64.b64encode(wire).decode()
+        client.read_host_key=lambda host,port: {"key":normalized}
+        click("#firstContact")
+        assert js("return document.getElementById('acceptHost').open")
+        Path("/src/preview/host-key.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#rejectHost")
+        assert js("return trusted===null")
+        click("#firstContact")
+        click("#approveHost")
+        assert js("return trusted.key")==normalized
+        js("field('host','port').value=2222;field('host','port').dispatchEvent(new Event('input'))")
+        assert js("return trusted===null")
+        js("field('host','port').value=22")
+        click("#manualKey summary")
+        print("PASS first connection, reject, accept, invalidate on port change")
+        for value in (sample,normalized+" test", "demo.example "+normalized):
+            assert js("return publicKey("+json.dumps(value)+").normalized")==normalized
+        assert js("try {publicKey('other.example "+normalized+"');return false} catch {return true}")
+        js("keyBox.value="+json.dumps(sample)+";keyBox.dispatchEvent(new Event('input'))")
+        time.sleep(.2)
+        assert js("return document.getElementById('fingerprint').textContent.includes('SHA256:')")
+        js("keyBox.value='sha256-ssh-ed25519@22:demo.example='+'00:'.repeat(31)+'00';keyBox.dispatchEvent(new Event('input'))")
+        assert js("return !document.getElementById('verifyHost').hidden")
+        print("PASS UI version check, upgrade, host key paste and fingerprint")
         click("#lock")
         assert js("return document.querySelector('#workspace').hidden")
         request("DELETE",path)

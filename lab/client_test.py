@@ -83,6 +83,22 @@ esac
         expect("Login SSH","fleet")
         expect("Enter passphrase",password)
         expect("Naciśnij Enter")
+        key=docker("exec",ssh,"cat","/tmp/host.pub")
+        test="""import client,hashlib,base64,json,sys
+public=sys.stdin.buffer.read().split()[1]
+pin=hashlib.sha256(base64.b64decode(public)).digest().hex(":")
+client.public_address=lambda host,port: 'target'
+def check(value,port=22):
+    return client.verified_host_key(json.dumps(dict(entry="sha256-ssh-ed25519@22:demo.example="+value,address="demo.example",port=port)))
+assert client.read_host_key('demo.example',22)==check(pin)
+assert check(pin)['key']=="ssh-ed25519 "+public.decode()
+for value,port in [(pin,2222),("00:"*31+"00",22)]:
+    try:check(value,port)
+    except client.HostKeyError:pass
+    else:raise AssertionError()
+"""
+        docker("exec","-i",containers[-1],"python3","-c",test,data=key)
+        print("PASS MobaXterm fingerprint against isolated SSH, mismatch and wrong port denied")
         pub=docker("exec",containers[-1],"cat","/home/operator/.ssh/control.pub")
         docker("exec","-i",ssh,"sh","-c","cat >/etc/ssh/lab.pub; chmod 644 /etc/ssh/lab.pub",data=pub+b"\n")
         os.write(fd,b"\n")
@@ -90,6 +106,13 @@ esac
         expect("Katalog wp-fleet","")
         expect("Podać inną ścieżkę","t")
         expect("Katalog wp-fleet","/home/fleet/projekty/wp-fleet")
+        expect("Nowe hasło","short")
+        expect("Powtórz hasło","short")
+        expect("co najmniej 12")
+        stop()
+        launch()
+        expect("[t/N]","n")
+        expect("Enter passphrase",password)
         expect("Nowe hasło",password)
         expect("Powtórz hasło",password)
         for _ in range(80):
@@ -144,8 +167,29 @@ esac
         expect("Enter passphrase",password)
         expect("Hasło profilu",password)
         expect("Otwórz http")
+        assert docker("exec",containers[-1],"cat","/home/operator/installation")==b"/home/fleet/projekty/wp-fleet"
         assert docker("exec",containers[-1],"cat","/home/operator/.ssh/control.pub")==pub
         stop()
+        draft_test="""from pathlib import Path
+import drafts,json,tempfile
+with tempfile.TemporaryDirectory() as folder:
+    profile=Path(folder)
+    secret=b'test-only-password'
+    save=drafts.storage(profile,secret)
+    data=dict(id="a"*36,kind="host",values=dict(client="private marker",address=""))
+    save("save-draft",json.dumps(data))
+    assert b"private marker" not in (profile/"drafts.bin").read_bytes()
+    restored=drafts.storage(profile,secret)
+    assert restored("drafts",b"")[0]["values"]==data["values"]
+    data["values"]["token"]="synthetic"
+    try:save("save-draft",json.dumps(data))
+    except ValueError:pass
+    else:raise AssertionError()
+    restored("delete-draft",json.dumps({"id":data["id"]}))
+    assert not restored("drafts",b"")
+"""
+        docker("run","--rm","--network","none","--entrypoint","python3","wp-fleet-client-panel","-c",draft_test)
+        print("PASS encrypted draft persistence, field restrictions and deletion")
         print("PASS SSH custom path, pairing, mTLS, restart, backup, wrong password, damage, restore on second volume")
     finally:
         for name in reversed(containers):sp.run(["docker","rm","-f",name],stdout=sp.DEVNULL)
