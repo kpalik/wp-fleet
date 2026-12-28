@@ -21,3 +21,9 @@ add_filter('upgrader_pre_download', static function ($reply,$package) {
     if ($package === 'https://downloads.wordpress.org/plugin/fleet-fixture.1.1.0.zip') return '/tmp/fleet-fixture.zip';
     return $reply;
 },10,2);
+// Keep explicit update checks inside the lab.
+add_filter('pre_http_request',static function($reply,$args,$url){
+    if (parse_url($url, PHP_URL_HOST)!=='api.wordpress.org') return $reply;
+    return ['headers'=>[], 'response'=>['code'=>200,'message'=>'OK'], 'cookies'=>[],
+        'body'=>wp_json_encode(['offers'=>[], 'plugins'=>[], 'themes'=>[], 'translations'=>[], 'no_update'=>[]])];
+},10,3);

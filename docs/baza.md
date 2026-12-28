@@ -1,5 +1,7 @@
 # Baza operacyjna
 
+[011](../db/migrations/011_index.sql) w wersji 015 dodaje pojedynczy rekord wordfence_index. BLOB zawiera indeks par komponent–wersja z metadanymi CVE i CVSS w JSON. Nowy indeks i status sukcesu zapisywane są w jednej transakcji. Data i licznik indeksu są niezależne od ostatniej próby. Zmiana klucza zachowuje indeks, usunięcie czyści obie tabele. Wyzwalacz dopuszcza ręczne zadanie inventory z wersją polityki.
+
 Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już pobieraniem. Klucz prywatny age znajduje się w zaszyfrowanym profilu operatora poza SQLCipher.
 
 [010](../db/migrations/010_manual.sql) dodaje manual_runs (jednorazowy profil i ustawienia JSON przypisane do jobs), widok run_settings i reguły rozpoczęcia oraz rejestracji zmiany. Wspólny mechanizm kontroluje wersję polityki i pełną kopię. Historia korzysta z istniejących events, jobs, backups i changes. Nazwy hosta i ścieżki są odczytywane z bieżącej inwentaryzacji.
@@ -15,6 +17,12 @@ Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już po
 ```mermaid
 erDiagram
   sites ||--o| execution : ustawienia
+  wordfence_index {
+    INTEGER id PK
+    INTEGER fetched_at
+    INTEGER releases
+    BLOB data
+  }
   wordfence {
     BLOB token
     INTEGER next_check

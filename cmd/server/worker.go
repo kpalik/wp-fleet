@@ -52,11 +52,15 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 		raw, err = a.store.History(before)
 	case "/v1/manual":
 		var m db.ManualRequest
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&m) != nil || decoder.Decode(new(any)) != io.EOF || !validExecution(m.Execution, m.Action == "update") || !requestRE.MatchString(m.Request) || len(m.Approved) > 100 || (m.Action != "backup" && m.Action != "update") {
+		if decoder.Decode(&m) != nil || decoder.Decode(new(any)) != io.EOF || (m.Action != "inventory" && !validExecution(m.Execution, m.Action == "update")) || !requestRE.MatchString(m.Request) || len(m.Approved) > 100 || (m.Action != "backup" && m.Action != "update" && m.Action != "inventory") {
 			w.WriteHeader(400)
 			return
+		}
+		if m.Action == "inventory" {
+			m.Execution = db.Execution{}
+			m.Profile = "auto"
 		}
 		if m.Action == "update" {
 			actionable := false
@@ -116,9 +120,8 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 			}
 			status["manual_only"] = true
 			status["running"] = a.feedCancel != nil
-			if time.Now().Before(a.feedUntil) {
-				status["valid_until"] = a.feedUntil.Unix()
-			}
+			status["index_at"] = a.feedAt
+			status["index_count"] = len(a.releases)
 			json.NewEncoder(w).Encode(status)
 			return
 		} else {
@@ -139,8 +142,10 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 			}
 			if err = a.store.SetFeed(body); err == nil {
 				a.cancelFeed()
-				a.releases = nil
-				a.feedUntil = time.Time{}
+				if r.Method == "DELETE" {
+					a.releases = nil
+					a.feedAt = 0
+				}
 				w.WriteHeader(204)
 				return
 			}
@@ -170,16 +175,17 @@ func (a *api) syncFeed(ctx context.Context, s *db.Store, rev int, key []byte, tr
 		return
 	}
 	a.cancelFeed()
-	result := "ok"
 	if err != nil {
-		result = err.Error()
-		a.releases = nil
-		a.feedUntil = time.Time{}
-	} else {
-		a.releases = fixes
-		a.feedUntil = time.Now().Add(65 * time.Minute)
+		_ = s.FeedResult(err.Error(), 0)
+		return
 	}
-	_ = s.FeedResult(result, len(fixes))
+	at := time.Now().Unix()
+	if s.SaveIndex(fixes, at) != nil {
+		_ = s.FeedResult("storage", 0)
+		return
+	}
+	a.releases = fixes
+	a.feedAt = at
 }
 func (a *api) engineLoop() {
 	ticker := time.NewTicker(10 * time.Second)

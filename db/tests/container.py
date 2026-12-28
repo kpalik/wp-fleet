@@ -96,10 +96,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert call("summary", 200) == {"sites": 0}
         call("wordfence",400,data=b"bad",method="PUT")
         call("wordfence",204,data=b"synthetic-only",method="PUT")
-        assert call("wordfence",200)==dict(manual_only=True,running=False,result="pending",checked=None,count=0)
+        assert call("wordfence",200)==dict(index_at=0,index_count=0,manual_only=True,running=False,result="pending",checked=None,count=0)
         call("wordfence",204,method="DELETE")
         call("wordfence/sync",409,data=b"")
-        assert call("wordfence",200)==dict(manual_only=True,running=False) and call("queue",200)==[]
+        assert call("wordfence",200)==dict(index_at=0,index_count=0,manual_only=True,running=False) and call("queue",200)==[]
         print("PASS Wordfence mTLS save, status, delete, queue")
         new=call("keys?mode=generate&scope=individual",200,data=b"")
         assert new["public_key"].startswith("ssh-ed25519 ") and "PRIVATE" not in str(new)

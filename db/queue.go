@@ -46,7 +46,7 @@ func (s *Store) Enable(id, version int64, b, u bool, profile string, hours int, 
 }
 
 func (s *Store) Recover() error {
-	return s.exec(`UPDATE jobs SET status='unknown',finished_at=unixepoch(),lease_until=NULL WHERE status='running' AND policy_version IS NOT NULL;
+	return s.exec(`UPDATE jobs SET status=CASE action WHEN 'inventory' THEN 'cancelled' ELSE 'unknown' END,finished_at=unixepoch(),lease_until=NULL WHERE status='running' AND policy_version IS NOT NULL;
  UPDATE wordfence SET next_check=0 WHERE result='ok'`)
 }
 func (s *Store) Enqueue() error {

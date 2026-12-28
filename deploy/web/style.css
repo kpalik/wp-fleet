@@ -18,3 +18,11 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 #rootsHelp{font-size:14px;color:#365067;background:#eff4f8;border-radius:8px;padding:12px 16px}#rootsHelp summary{margin-top:8px}
 #manual{background:#eff4f8;border-radius:10px;padding:12px 20px;margin-top:20px}#manual h2{margin:0}#history td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:190px}#older{margin-top:16px}
 #ageBox,#available,#feed{white-space:pre-wrap;padding:14px;background:#eff4f8;border-radius:10px;font:14px/1.6 system-ui,sans-serif}#ageState{font-weight:400}#feed{font-size:16px;font-weight:600}#sites td,#sites th{padding:10px 7px}
+.tools{display:flex;flex-wrap:wrap;gap:10px}.secondary{background:#e5edf3;color:#193e4b}.secondary:hover{color:white}#detailTitle,#planTitle{margin-top:20px;overflow-wrap:anywhere}
+#detailUpdates,#detailInfo{font:15px/1.65 system-ui,sans-serif;background:#eff4f8;border-radius:10px;padding:18px}
+#plan:not([data-mode=plan]) .schedule,#plan[data-mode=update] .backupScope{display:none}
+.fieldWrap{position:relative;margin:16px 0}.fieldWrap label{margin:0;padding-right:34px}.question{position:absolute;right:0;top:0;width:25px;height:25px;line-height:24px;padding:0;border-radius:50%;background:#dfefed;color:#07584e;font-weight:700}.question:hover,.question:focus{color:white;background:#09695e}
+.tip{display:none;overflow-wrap:anywhere;margin:8px 0;padding:10px 14px;border-radius:8px;background:#193e4b;color:white;font:14px/1.5 system-ui,sans-serif}
+.question:hover+.tip,.question:focus-visible+.tip,.fieldWrap.show>.tip{display:block}
+.hint{font-size:14px;line-height:1.55;color:#425971;margin:6px 0 18px}#choices{padding:4px 16px;background:#f2f7fa;border-radius:12px}#choices label{overflow-wrap:anywhere}
+#policy h2,#guide h2{font-size:19px;margin-top:24px}#manualComponents,#guide details{padding:14px 0;border-bottom:1px solid #dfe9ef;margin-bottom:12px}#guide p{max-width:76ch}#feedData{font-weight:550;color:#265065}

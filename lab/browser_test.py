@@ -39,6 +39,8 @@ def mock(method,path,*args):
             row.update(last_seen=now,state="active",host_state="verified")
             row["runtime"].update(components=[dict(type="plugin",slug="fixture",version="1.0",available="1.1" if i%2==0 else None)],checked=dict(core=now,plugins=now,themes=now))
         return rows
+    if path=="queue" and manual and manual[-1]["action"]=="inventory":
+        return [dict(id=25,status="ok",action="inventory",path="/demo")]
     if path=="session" and locked:return {"locked":True}
     if path=="challenge":return {"challenge":"example"}
     if path in ("lock","unlock"):
@@ -88,7 +90,7 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
             time.sleep(.4)
             assert js("return document.getElementById('error').hidden"),js("return document.body.innerText")
         js("document.querySelector('input').value='sample'")
-        click("#signin button")
+        click("#signin button:not(.question)")
         click("#maintenance summary")
         click("#checkVersion")
         assert js("return !document.querySelector('#upgrade').hidden")
@@ -100,14 +102,21 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#sites tr:nth-child(2) td:nth-child(7) button")
-        assert "plugin:fixture  1.0  →  1.1" in js("return document.body.innerText")
+        assert "Wtyczka fixture · z wersji 1.0 do 1.1" in js("return document.body.innerText")
+        click("#checkSite")
+        time.sleep(2)
+        assert manual[-1]["action"]=="inventory" and "Sprawdzono aktualizacje" in js("return document.body.innerText")
+        Path("/src/preview/details.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#backSites")
+        click("[data-tab=help]")
+        assert "Harmonogram" in js("return document.body.innerText")
         click("[data-tab=wordfence]")
         js("field('token','token').value='fixture-only'")
         click("#saveToken")
         assert not sync and "Klucz zapisany" in js("return document.body.innerText")
         click("#syncFeed")
         assert len(sync)==1 and "429" in js("return document.body.innerText")
-        feed.update(result="ok",checked=123456,count=50)
+        feed.update(result="ok",checked=123456,count=50,index_at=123456,index_count=50)
         click("#refresh")
         assert len(sync)==1 and "Połączenie udane" in js("return document.body.innerText")
         print("PASS available updates and manual feed with explicit confirmation, 429 and success")
@@ -117,7 +126,17 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert js("return document.querySelectorAll('#history tr').length")==102
         for action in ["backup","update"]:
             click("[data-tab=sites]")
-            click("#sites tr:nth-child(2) td:last-child button:last-child")
+            click("#sites tr:nth-child(2) td:last-child button:first-child")
+            click("#detail"+action.capitalize())
+            assert js("return [...document.querySelectorAll('input,select')].every(i=>i.closest('.fieldWrap')?.querySelector('.question'))")
+            if action=="update":
+                assert js("return field('policy','health').value")=="https://pracownia.example"
+                click("#choices .fieldWrap:nth-child(2) input")
+                assert js("return field('policy','approved').value")=="plugin:fixture"
+                click("#choices .question")
+                assert js("return document.querySelector('#choices .tip').offsetHeight>0")
+                js("field('policy','health').closest('.fieldWrap').scrollIntoView()")
+                Path("/src/preview/plan.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
             if action=="backup":
                 click("#ageCreate")
             assert "demo.wpfleet" in js("return document.body.innerText")
@@ -136,13 +155,13 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         click("[data-tab=add]")
         js("field('host','client').value='incomplete';field('host','client').dispatchEvent(new Event('input',{bubbles:true}))")
         time.sleep(1)
-        assert len(saved)==2
+        assert len(saved)==3
         click("#newHost")
         click("#draftNav")
-        click("#draftList tr:nth-child(3) button")
+        click("#draftList tr:nth-child(4) button")
         assert js("return field('host','client').value")=="incomplete"
         click("#draftNav")
-        click("#draftList tr:nth-child(2) button")
+        click("#draftList tr:nth-child(3) button")
         assert js("return field('policy','marker').value")=="partial plan"
         print("PASS draft autosave, incomplete hosting, policy restoration")
         click("[data-tab=add]")
@@ -176,6 +195,9 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         print("PASS UI version check, upgrade, host key paste and fingerprint")
         click("#lock")
         assert js("return document.querySelector('#workspace').hidden")
+        click("#unlock")
+        click("#sites tr:nth-child(2) td:last-child button:first-child")
+        assert "Sprawdź aktualizacje" in js("return document.body.innerText")
         request("DELETE",path)
         print("PASS Chromium: origin, code, unlock, sites, Bedrock, queue, Wordfence, lock")
     finally:

@@ -47,8 +47,12 @@ Dla nowej VM z katalogu projektu wykonać `sbx create --name wp-fleet-dev --stat
 
 ## Automatyzacja 009
 
-Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/execution?id=1 ustawienia witryny. PUT /v1/automation zapisuje plan z kontrolą wersji. Przykład w cmd/server/flow_test.go. PUT /v1/wordfence przyjmuje surowe bajty tokenu (8–4096 drukowalnych znaków ASCII bez spacji), DELETE usuwa go, GET zwraca stan, czas, licznik oraz od 014 manual_only, running i opcjonalne valid_until. Tylko POST /v1/wordfence/sync uruchamia pobranie (202). Brak klucza lub trwające pobieranie daje 409. GET sprawdza jedynie stan na VPS, w tym wynik http_429. Usunięcie lub zmiana tokenu oraz blokada bazy anulują pobieranie. [Zasady wykonania](automatyzacja.md).
+Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/execution?id=1 ustawienia witryny. PUT /v1/automation zapisuje plan z kontrolą wersji. Przykład w cmd/server/flow_test.go. PUT /v1/wordfence przyjmuje surowe bajty tokenu (8–4096 drukowalnych znaków ASCII bez spacji), DELETE usuwa go, GET zwraca stan, czas, licznik oraz od 014 manual_only, running oraz od 015 index_at i index_count zamiast valid_until. Tylko POST /v1/wordfence/sync uruchamia pobranie (202). Brak klucza lub trwające pobieranie daje 409. GET sprawdza jedynie stan na VPS, w tym wynik http_429. Usunięcie lub zmiana tokenu oraz blokada bazy anulują pobieranie. [Zasady wykonania](automatyzacja.md).
 
 ## Operacje jednorazowe i dziennik (013)
 
 Po odblokowaniu bazy GET /v1/history?before=0 zwraca do 100 zdarzeń malejąco według id. Kolejną stronę pobierz z before ustawionym na ostatnie id. POST /v1/manual przyjmuje site_id, version, request_id (UUID), action (backup lub update), profile i recipient. Dla update podaj też health, marker i approved z ustawień automatyzacji. Ponowienie tego samego request_id dla tej samej witryny i akcji daje identyfikator pierwotnego zadania. HTTP 202 oznacza przyjęcie. HTTP 409 oznacza konflikt, np. istniejące zadanie, stary skan lub niewłaściwy profil. Wynik pobierz z GET /v1/queue.
+
+## Sprawdzenie wersji (015)
+
+POST /v1/manual z action inventory wymaga site_id, version i request_id. Używa tych samych zabezpieczeń hosta i skanu co kopia, bez klucza age i zgody na zmiany. Dotyczy też Bedrock. Zadanie przez SSH i WP-CLI wywołuje kontrole WordPressa, po czym aktualizuje runtime witryny. Dostęp do Wordfence jest odrębną operacją. Przerwane sprawdzanie jest anulowane przy odzyskaniu sesji.

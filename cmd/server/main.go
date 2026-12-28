@@ -30,7 +30,7 @@ const database = "/data/fleet.db"
 type api struct {
 	operations    sync.Mutex
 	releases      maintenance.Releases
-	feedUntil     time.Time
+	feedAt        int64
 	feedVersion   int
 	feedCancel    context.CancelFunc
 	feedTransport http.RoundTripper
@@ -50,7 +50,7 @@ type api struct {
 func (a *api) lock() {
 	a.cancelFeed()
 	a.releases = nil
-	a.feedUntil = time.Time{}
+	a.feedAt = 0
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil
@@ -129,9 +129,9 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Hours   int    `json:"backup_hours"`
 			db.Execution
 		}
-		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
 		d.DisallowUnknownFields()
-		if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || req.SiteID < 1 || req.Version < 1 || req.Backup == nil || req.Update == nil {
+		if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || len(req.Approved) > 100 || req.SiteID < 1 || req.Version < 1 || req.Backup == nil || req.Update == nil {
 			w.WriteHeader(400)
 			return
 		}
@@ -200,6 +200,12 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if s.Recover() != nil {
+			s.Close()
+			w.WriteHeader(500)
+			return
+		}
+		a.releases, a.feedAt, err = s.LoadIndex()
+		if err != nil {
 			s.Close()
 			w.WriteHeader(500)
 			return

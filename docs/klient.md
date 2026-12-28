@@ -74,9 +74,13 @@ Uruchom ten sam skrypt. Naciśnij Enter przy pytaniu **Zmienić konfigurację WP
 
 Zamknięcie karty pozostawia klienta uruchomionego. **Ctrl+C** w terminalu kończy klienta i tunel. Zadania na VPS mogą pracować do wygaśnięcia sesji. Przycisk **Zablokuj** zatrzymuje pracę serwera i zamyka bazę. Po restarcie VPS ponownie odblokuj bazę.
 
+## Pomoc i obsługa witryny
+
+Znak **?** obok pola pokazuje instrukcję po wskazaniu kursorem, przejściu klawiszem Tab lub dotknięciu. W **Pomocy** znajdziesz opis pól, terminów i wyników zadań. **Szczegóły** zawierają powrót, sprawdzenie wersji oraz jednorazowe operacje. **Edytuj plan** służy do zmiany harmonogramu. [Przykład wypełnienia pól](automatyzacja.md#jak-wypełnić-test-strony).
+
 ## Domyślny klucz age
 
-W kliencie od 014 wejdź w **Witryny → Plan i operacje** i kliknij **Wygeneruj domyślny klucz age**. Klient tworzy lokalnie parę [X25519 w formacie age](https://age-encryption.org/v1). Prywatną część szyfruje hasłem profilu w pliku profile/age.bin. Panel pokazuje klucz publiczny po zapisaniu i sprawdzeniu kopii. Jeśli zapis się nie powiedzie, napraw uprawnienia lub zwolnij miejsce i ponów próbę. Klient zachowa wygenerowaną parę.
+Wejdź w **Witryny → Edytuj plan** i kliknij **Wygeneruj domyślny klucz age**. Klient tworzy lokalnie parę [X25519 w formacie age](https://age-encryption.org/v1). Prywatną część szyfruje hasłem profilu w pliku profile/age.bin. Panel pokazuje klucz publiczny po zapisaniu i sprawdzeniu kopii. Jeśli zapis się nie powiedzie, napraw uprawnienia lub zwolnij miejsce i ponów próbę. Klient zachowa wygenerowaną parę.
 
 Nowe formularze automatycznie używają klucza profilu. Istniejące plany zachowują własnych odbiorców. Zmiana przez **Użyj domyślnego klucza** dotyczy formularza i wymaga zapisu planu dla harmonogramu. Na VPS trafia tylko publiczny odbiorca. Dla wcześniejszych archiwów zachowaj poprzednie klucze.
 

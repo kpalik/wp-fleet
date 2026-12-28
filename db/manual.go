@@ -18,7 +18,7 @@ type ManualRequest struct {
 
 func (s *Store) Manual(m ManualRequest) (int64, error) {
 	var id int64
-	if m.Site <= 0 || m.Version <= 0 || m.Request == "" || (m.Action != "update" && m.Action != "backup") {
+	if m.Site <= 0 || m.Version <= 0 || m.Request == "" || (m.Action != "update" && m.Action != "backup" && m.Action != "inventory") {
 		return 0, ErrPolicy
 	}
 	if m.Action == "update" {
@@ -82,4 +82,22 @@ func (s *Store) History(before int64) (json.RawMessage, error) {
  LEFT JOIN hosts h ON h.id=coalesce(j.host_id,s.host_id,CASE WHEN ev.code GLOB 'HOST_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)
  LEFT JOIN backups b ON b.id=(SELECT id FROM backups WHERE job_id=j.id AND ev.step='finish' LIMIT 1)`, before, before))
 	return json.RawMessage(v), e
+}
+
+func (s *Store) RecordInventory(w Work, raw []byte) error {
+	var report struct {
+		Components []struct{ Type, Version string }
+	}
+	if w.Action != "inventory" || json.Unmarshal(raw, &report) != nil || len(report.Components) == 0 || report.Components[0].Type != "core" || report.Components[0].Version == "" {
+		return ErrPolicy
+	}
+	return s.transaction(func() error {
+		if err := s.exec(fmt.Sprintf("UPDATE site_details SET runtime=%s WHERE site_id=%d", lit(string(raw)), w.Site)); err != nil {
+			return err
+		}
+		if s.expect("SELECT changes()", "1") != nil {
+			return ErrPolicy
+		}
+		return s.exec(fmt.Sprintf("UPDATE sites SET wp_version=%s WHERE id=%d", lit(report.Components[0].Version), w.Site))
+	})
 }

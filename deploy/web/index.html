@@ -14,12 +14,12 @@
 <label>Kod sesji z terminala<input required type="password" autocomplete="off" name="code"></label><button>Połącz</button></form>
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
-<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button></nav>
+<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
 <section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij liczbę w kolumnie Dostępne, aby zobaczyć wersje i daty sprawdzenia przez WordPress.</p></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="history"><h1>Historia operacji</h1><p>Od najnowszych zdarzeń. Numer zadania znajdziesz też w kolejce.</p><div></div><button hidden id="older">Pokaż starsze</button></section>
 <section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
-<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz</button></form></section>
+<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz i indeks</button></form></section>
 <section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
 <section hidden id="add"><h1>Dodaj serwer</h1>
 <form id="host"><div class="draftBar"><button id="saveHost" type="button">Zapisz szkic</button> <button id="newHost" type="button">Nowy formularz</button><output id="hostState"></output></div><label>Klient<input name="client" required></label><label>Adres hostingu<input name="address" required></label>
@@ -61,20 +61,36 @@
 <label>PHP i WP-CLI<input name="argv" value="wp" required></label>
 <label><input type="checkbox" name="read_metadata"> Zezwalam na WP-CLI i odczyt danych w podanych katalogach</label>
 <button>Zapisz i zleć skan</button></form></section>
-<section hidden id="plan"><h1>Plan i operacje</h1><p id="site"></p><pre id="available"></pre>
+<section hidden id="details"><button id="backSites" class="secondary">← Wróć do witryn</button>
+<h1 id="detailTitle">Szczegóły witryny</h1><p id="detailPath"></p>
+<div class="tools"><button id="checkSite">Sprawdź aktualizacje</button><button id="detailUpdate">Aktualizuj teraz</button><button id="detailBackup">Kopia teraz</button><button class="secondary" id="detailPlan">Edytuj plan</button></div>
+<output id="checkResult" role="status"></output><pre id="detailUpdates"></pre>
+<details><summary>Administratorzy i wszystkie zainstalowane komponenty</summary><pre id="detailInfo"></pre></details></section>
+<section hidden id="plan"><button id="backPlan" class="secondary">← Szczegóły witryny</button><h1 id="planTitle">Plan witryny</h1><p id="site"></p><pre id="available"></pre>
 <form id="policy"><div class="draftBar"><button id="savePolicy" type="button">Zapisz szkic</button><output id="policyState"></output></div>
-<label><input type="checkbox" name="backup"> Regularne kopie</label>
-<label>Profil<select name="profile"></select></label><label>Odstęp w godzinach<select name="backup_hours"><option>24</option><option>48</option></select></label>
+<div class="schedule"><label><input type="checkbox" name="backup"> Wykonuj regularne kopie</label>
+<label>Jak często wykonywać kopie?<select name="backup_hours"><option value="24">Co 24 godziny</option><option value="48">Co 48 godzin</option></select></label></div>
+<div class="backupScope"><label>Co zapisać w kopii?<select name="profile"></select></label></div>
 <aside id="ageBox"><button type="button" hidden id="ageCreate">Wygeneruj domyślny klucz age</button><button type="button" hidden id="ageUse">Użyj domyślnego klucza</button><output id="ageState"></output></aside>
-<label>Publiczny klucz kopii age<input name="recipient" placeholder="age1…"></label>
-<label><input type="checkbox" name="update"> Automatyczne aktualizacje witryny</label>
-<label>Końcowy adres HTTPS<input name="health"></label><label>Oczekiwany fragment strony<input name="marker"></label>
-<label>Zatwierdzone komponenty<input name="approved" placeholder="core, plugin:akismet, translations"></label>
-<label><input type="checkbox" name="night"> Zwykłe wydania także bez Wordfence w godzinach 00–05 UTC</label>
-<button>Zapisz plan</button></form>
-<aside id="manual"><h2>Wykonaj jednorazowo</h2>
-<p>Użyj pól powyżej bez zapisywania planu. Kopia wymaga profilu i publicznego klucza age. Zachowaj klucz prywatny do odtworzenia u siebie.</p>
-<p id="updateHelp">Aktualizacja sprawdzi wskazane komponenty od razu, także poza oknem nocnym i bez Wordfence. Podaj adres HTTPS i fragment widoczny w kodzie strony. Przed zmianą powstanie pełna kopia.</p>
-<button type="button" id="backupNow">Kopia teraz</button> <button type="button" id="updateNow">Aktualizuj teraz</button></aside></section>
-<section hidden id="details"><h1>Szczegóły witryny</h1><pre></pre></section>
+<label>Klucz publiczny do szyfrowania kopii (age)<input name="recipient" placeholder="age1…"></label>
+<div class="updateFields">
+<div class="schedule"><label><input type="checkbox" name="update"> Automatycznie aktualizuj wybrane elementy</label></div>
+<h2>Jak sprawdzić, czy strona działa?</h2>
+<label>Adres strony do sprawdzenia<input name="health" placeholder="https://sklep.example/" aria-describedby="healthInfo"></label>
+<p id="healthInfo" class="hint">Otwórz stronę w oknie prywatnym. Po wszystkich przekierowaniach skopiuj pełny adres z paska przeglądarki, razem z https:// i końcowym ukośnikiem, jeśli występuje. Wybierz stronę dostępną bez logowania.</p>
+<label>Jaki tekst musi być na działającej stronie?<input name="marker" placeholder="np. Dostawa i zwroty" aria-describedby="markerInfo"></label>
+<p id="markerInfo" class="hint">Skopiuj stały fragment tekstu, np. „Dostawa i zwroty” z menu lub stopki, bez cudzysłowów. Sprawdź w źródle strony (Ctrl+U, potem Ctrl+F), czy występuje dokładnie w tej postaci. WP Fleet szuka go przed zmianami i po nich. Unikaj dat, cen i treści wczytywanych później przez JavaScript.</p>
+<h2>Co wolno aktualizować?</h2>
+<p class="hint">Zaznacz dozwolone elementy. Pozostałe pozostaną bez zmian. Tłumaczenia można dołączyć do aktualizacji kodu. Wtedy obejmą cały WordPress, wszystkie wtyczki i motywy.</p>
+<div id="choices"></div>
+<details id="manualComponents"><summary>Lista identyfikatorów do ręcznej edycji</summary>
+<label>Dozwolone elementy oddzielone przecinkiem<input name="approved" placeholder="core, plugin:akismet, translations"></label></details>
+<div class="schedule"><label><input type="checkbox" name="night"> Zezwalaj też na zwykłe aktualizacje między 00:00 a 05:00 UTC</label></div>
+</div>
+<button class="schedule">Zapisz plan</button></form>
+<aside id="manual"><h2>Jednorazowa operacja</h2>
+<p>Ta operacja nie zmieni harmonogramu. Kopia zawiera wszystkie tabele bazy danych.</p>
+<p id="updateHelp">Sprawdzimy wybrane elementy także poza oknem nocnym i bez Wordfence. Przed zmianami powstanie pełna kopia.</p>
+<button type="button" id="backupNow">Potwierdź kopię</button> <button type="button" id="updateNow">Potwierdź aktualizację</button></aside></section>
+<section hidden id="help"><h1>Pomoc</h1><p>Wybierz temat. Znak zapytania przy polu pokazuje tę samą instrukcję w formularzu.</p><article id="guide"></article></section>
 </div></main></body></html>

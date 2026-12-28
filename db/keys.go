@@ -13,9 +13,11 @@ import "C"
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"unsafe"
+	"wp-fleet/internal/maintenance"
 )
 
 func (s *Store) identityBytes(id int64) ([]byte, error) {
@@ -26,7 +28,7 @@ func (s *Store) FeedKey() ([]byte, error) {
 }
 func (s *Store) SetFeed(secret []byte) error {
 	if len(secret) == 0 {
-		return s.exec("DELETE FROM wordfence")
+		return s.transaction(func() error { return s.exec("DELETE FROM wordfence; DELETE FROM wordfence_index") })
 	}
 	q := C.CString("INSERT OR REPLACE INTO wordfence(id,token) VALUES(1,?)")
 	defer C.free(unsafe.Pointer(q))
@@ -42,6 +44,43 @@ func (s *Store) SetFeed(secret []byte) error {
 }
 func (s *Store) FeedResult(result string, count int) error {
 	return s.exec(fmt.Sprintf("UPDATE wordfence SET checked_at=unixepoch(),next_check=0,result=%s,releases=%d", lit(result), count))
+}
+func (s *Store) SaveIndex(fixes maintenance.Releases, at int64) error {
+	if len(fixes) == 0 {
+		return ErrPolicy
+	}
+	data, err := json.Marshal(fixes)
+	if err != nil {
+		return err
+	}
+	return s.transaction(func() error {
+		q := C.CString(fmt.Sprintf("INSERT OR REPLACE INTO wordfence_index(id,fetched_at,releases,data) VALUES(1,%d,%d,?)", at, len(fixes)))
+		defer C.free(unsafe.Pointer(q))
+		var stmt *C.sqlite3_stmt
+		if C.sqlite3_prepare_v2(s.handle, q, -1, &stmt, nil) != C.SQLITE_OK {
+			return ErrPolicy
+		}
+		defer C.sqlite3_finalize(stmt)
+		if C.bind_secret(stmt, unsafe.Pointer(&data[0]), C.int(len(data))) != C.SQLITE_OK || C.sqlite3_step(stmt) != C.SQLITE_DONE {
+			return ErrPolicy
+		}
+		return s.FeedResult("ok", len(fixes))
+	})
+}
+func (s *Store) LoadIndex() (maintenance.Releases, int64, error) {
+	raw, e := s.scalar("SELECT json_object('at',fetched_at,'count',releases,'fixes',json(CAST(data AS TEXT))) FROM wordfence_index")
+	if e != nil || raw == "" {
+		return nil, 0, e
+	}
+	var v struct {
+		At    int64
+		Count int
+		Fixes maintenance.Releases
+	}
+	if json.Unmarshal([]byte(raw), &v) != nil || len(v.Fixes) != v.Count || v.At <= 0 {
+		return nil, 0, ErrPolicy
+	}
+	return v.Fixes, v.At, nil
 }
 func (s *Store) FeedStatus() (string, error) {
 	return s.scalar("SELECT coalesce((SELECT json_object('result',result,'checked',checked_at,'count',releases) FROM wordfence),'{}')")

@@ -82,6 +82,10 @@ func TestQueueWordPress(t *testing.T) {
 	if e = s.RecordScan(id, sites, "ok"); e != nil {
 		t.Fatal(e)
 	}
+	a.releases, a.feedAt, e = s.LoadIndex()
+	if e != nil || len(a.releases) != 1 {
+		t.Fatal("restore feed", e)
+	}
 	recipient, _ := os.ReadFile("/tmp/recipient")
 	payload, _ := json.Marshal(map[string]any{"site_id": 1, "version": 1, "backup": true, "update": true, "profile": "uploads", "recipient": strings.TrimSpace(string(recipient)), "approved": []string{"plugin:fleet-fixture"}, "health": "https://fleet.test/", "marker": "FleetLab"})
 	if os.Getenv("WP_FLEET_MANUAL") == "1" {
@@ -120,13 +124,24 @@ func TestQueueWordPress(t *testing.T) {
 			return p
 		}, func() {}, nil
 	}
-	for range 3 {
+	if os.Getenv("WP_FLEET_MANUAL") == "1" {
+		call("POST", "manual", []byte(`{"site_id":1,"version":1,"action":"inventory","request_id":"10000000-0000-4000-8000-000000000003"}`))
+	}
+	for range 4 {
 		a.workOnce(connect, health, backup.Volume{Dir: "/backups", ID: "test", Reserve: 64 << 20})
 	}
 	if !bytes.Contains(call("GET", "history?before=0", nil), []byte("plugin:fleet-fixture")) {
 		t.Fatal("history")
 	}
 	q := call("GET", "queue", nil)
+	if os.Getenv("WP_FLEET_MANUAL") == "1" {
+		var all []json.RawMessage
+		if json.Unmarshal(q, &all) != nil || len(all) != 3 || !bytes.Contains(all[0], []byte("inventory_refreshed")) || !bytes.Contains(call("GET", "sites", nil), []byte("fleet-fixture")) {
+			t.Fatal(string(q))
+		}
+		q, _ = json.Marshal(all[1:])
+		t.Log("PASS manual inventory refresh over SSH")
+	}
 	var rows []struct{ Status, Code, Object string }
 	if json.Unmarshal(q, &rows) != nil || len(rows) != 2 || rows[0].Code != "updated_1" || rows[1].Code != "verified" || checks != 2 {
 		t.Fatal(string(q), checks)

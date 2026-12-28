@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 	"wp-fleet/db"
+	"wp-fleet/internal/maintenance"
 )
 
 type limitedFeed struct {
@@ -74,6 +75,17 @@ func TestSession(t *testing.T) {
 	call("POST", "unlock", challenge(), key[:31], 400)
 	call("POST", "unlock", challenge(), key, 204)
 	call("GET", "summary", "", nil, 200)
+	if err := a.store.SetFeed([]byte("synthetic-only")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SaveIndex(maintenance.Releases{"plugin:fixture@1.2.3": {CVE: "test"}}, 123456); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "lock", "", nil, 204)
+	call("POST", "unlock", challenge(), key, 204)
+	if _, ok := a.releases["plugin:fixture@1.2.3"]; !ok || a.feedAt != 123456 {
+		t.Fatal("cache missing")
+	}
 	f := &limitedFeed{gate: make(chan struct{})}
 	a.feedTransport = f
 	call("PUT", "wordfence", "", []byte("synthetic-only"), 204)
@@ -94,6 +106,18 @@ func TestSession(t *testing.T) {
 	}
 	if !strings.Contains(call("GET", "wordfence", "", nil, 200), "http_429") || f.calls.Load() != 1 {
 		t.Fatal("expected a single request and HTTP 429")
+	}
+	if !strings.Contains(call("GET", "wordfence", "", nil, 200), `"index_at":123456`) {
+		t.Fatal("cache lost after 429")
+	}
+	call("POST", "lock", "", nil, 204)
+	call("POST", "unlock", challenge(), key, 204)
+	if len(a.releases) != 1 || f.calls.Load() != 1 {
+		t.Fatal("cache after restart")
+	}
+	call("DELETE", "wordfence", "", nil, 204)
+	if len(a.releases) != 0 {
+		t.Fatal("purge")
 	}
 
 	if call("GET", "sites", "", nil, 200) != "[]\n" {

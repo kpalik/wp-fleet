@@ -17,6 +17,7 @@ import (
 	"wp-fleet/db"
 	"wp-fleet/internal/backup"
 	"wp-fleet/internal/catalog"
+	"wp-fleet/internal/inventory"
 	"wp-fleet/internal/maintenance"
 )
 
@@ -204,11 +205,11 @@ func newer(a, b string) bool {
 }
 func (j *job) plan() (changes []update, err error) {
 	j.a.mu.Lock()
-	idx, fresh := j.a.releases, time.Now().Before(j.a.feedUntil)
+	idx := j.a.releases
 	j.a.mu.Unlock()
 	manual := j.w.Actor == "operator"
 	night := j.w.Night && time.Now().UTC().Hour() < 5
-	if !fresh && !night && !manual {
+	if len(idx) == 0 && !night && !manual {
 		return nil, errors.New("feed_unavailable")
 	}
 	approved := map[string]bool{}
@@ -221,7 +222,7 @@ func (j *job) plan() (changes []update, err error) {
 			return
 		}
 		_, security := idx[u.Name+"@"+u.Target]
-		u.Security = !manual && fresh && security
+		u.Security = !manual && security
 		if u.Security || night || manual {
 			changes = append(changes, u)
 		}
@@ -273,6 +274,13 @@ func (j *job) plan() (changes []update, err error) {
 	return changes, nil
 }
 func (j *job) execute() (string, string) {
+	if j.w.Action == "inventory" {
+		raw, e := j.remote.read(j.ctx, j.wp()+inventory.RefreshCommand(), 180*time.Second)
+		if e != nil || j.guard(func(s *db.Store) error { return s.RecordInventory(j.w, raw) }) != nil {
+			return "failed", "inventory_failed"
+		}
+		return "ok", "inventory_refreshed"
+	}
 	if j.w.Action == "backup" {
 		if _, e := j.save(); e != nil {
 			return "failed", "backup_failed"
@@ -304,7 +312,7 @@ func (j *job) execute() (string, string) {
 		}
 		e = j.guard(func(s *db.Store) error {
 			if u.Security {
-				if _, ok := j.a.releases[u.Name+"@"+u.Target]; !ok || !time.Now().Before(j.a.feedUntil) {
+				if _, ok := j.a.releases[u.Name+"@"+u.Target]; !ok {
 					return db.ErrPolicy
 				}
 			}

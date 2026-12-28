@@ -12,6 +12,29 @@ import (
 //go:embed report.php
 var report string
 
+// RefreshCommand asks WordPress to check its own sources without installing packages.
+func RefreshCommand() string {
+	return "eval " + quote(`
+require_once ABSPATH . 'wp-includes/update.php';
+$failed=false;
+add_action('http_api_debug',static function($response) use (&$failed){
+ if(is_wp_error($response)||wp_remote_retrieve_response_code($response)>=400){$failed=true;}
+});
+$force=static function($obj){
+ if(is_object($obj)){$obj=clone $obj;$obj->last_checked=0;}
+ return $obj;
+};
+wp_version_check([],true);
+foreach(['plugins','themes'] as $kind){
+ $hook='site_transient_update_'.$kind;
+ add_filter($hook,$force,PHP_INT_MAX);
+ call_user_func('wp_update_'.$kind);
+ remove_filter($hook,$force,PHP_INT_MAX);
+}
+if($failed){WP_CLI::error('update source unavailable');}
+`+report)
+}
+
 type Run func(string) ([]byte, error)
 type Admin struct {
 	ID    json.Number `json:"ID"`

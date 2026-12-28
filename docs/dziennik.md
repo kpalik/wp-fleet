@@ -89,3 +89,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Wyłączono automatyczny dostęp do Wordfence na VPS. Dodano ręczne pobieranie oraz komunikaty o zapisie, wyniku i limicie. Lista aktualizacji korzysta ze skanu witryny.
 - Klient generuje domyślny klucz age. Kopia .wpfleet obejmuje zaszyfrowaną tożsamość. Schemat SQL pozostaje 010.
 - W Docker Sandbox sprawdzono przejście klienta 013 → 014 z lokalnym kanałem, Chromium, testy Go, symulowane HTTP 429 i blokadę równoległego pobierania, mTLS oraz WordPress z atrapą Wordfence. Test lab/age_test.py potwierdził odtworzenie pary z kopii i odszyfrowanie danych przez age po przeniesieniu. Nie używano rzeczywistego klucza API.
+
+## Pilotaż 015
+
+- Migracja 011 dodaje trwały indeks Wordfence w SQLCipher i ręczne sprawdzanie wersji. Ręczne pobieranie indeksu pozostaje jedynym kontaktem z API Wordfence.
+- Dodano szczegóły z operacjami, wybór elementów, instrukcje testu strony, pomoc przy polach i słownik.
+- Docker Sandbox obejmował test odblokowania z dawnym indeksem, zachowanie danych po 429, mTLS, migracje, sprawdzenie wersji przez SSH w testowym WordPressie, kopie i odtworzenie. Chromium sprawdza podpowiedzi i przepływ ze szczegółów. Usługi aktualizacyjne w laboratorium były symulowane.
