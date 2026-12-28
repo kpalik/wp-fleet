@@ -30,12 +30,13 @@ sh client.sh
 ## Kreator pierwszego połączenia
 
 1. **Enter passphrase** oznacza nowe hasło klucza SSH panelu. Wpisz je dwukrotnie. Klucz powstaje w wolumenie lokalnego Dockera. Twój dotychczasowy klucz SSH pozostaje bez zmian.
-2. Podaj adres, port SSH i login konta, na którym uruchomiono instalator. Przykładowo dla `ssh -p 2222 operator@vps.example.org` wpisujesz kolejno `vps.example.org`, `2222`, `operator`. Port 8443 jest portem API, nie wpisuj go w miejsce portu SSH. Podaj ponownie hasło klucza SSH, gdy poprosi o nie agent.
+2. W polu **Adres VPS** wklej całą linię `WPF1:…` wyświetloną na końcu instalacji. Sprawdź login oraz zewnętrzny adres i port z działającej sesji SSH. Przy NAT nazwa hosta lub port mogą być wewnętrzne. W takim przypadku wybierz **n** i popraw dane. Linia WPF1 zawiera parametry połączenia zakodowane w Base64. Kopiuj ją z własnego, zaufanego terminala. Nie zawiera haseł ani prywatnych kluczy. W starszej instalacji możesz zamiast kodu podać adres, port SSH i login ręcznie. Przykładowo dla `ssh -p 2222 operator@vps.example.org` wpisujesz kolejno `vps.example.org`, `2222`, `operator`. Port 8443 jest portem API, nie wpisuj go w miejsce portu SSH. Podaj ponownie hasło klucza SSH, gdy poprosi o nie agent.
 3. Kreator wyświetli polecenie zaczynające się od `(umask 077`. Skopiuj **całe polecenie** i wykonaj je w dotychczasowej, zaufanej sesji na VPS. Dopisuje klucz publiczny do authorized_keys na koncie instalacji. Ten klucz daje dostęp do konta wdrożeniowego. Chroń wolumen i hasło.
 4. W tej samej sesji VPS wykonaj `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. Wróć do lokalnego kreatora, naciśnij Enter i porównaj cały odcisk SHA256. Tylko przy zgodności wpisz `yes`. Jeśli serwer nie oferuje klucza hosta Ed25519, kreator nie nawiąże pierwszego połączenia.
-5. Ustaw **osobne hasło profilu bazy** o długości co najmniej 12 znaków i powtórz je. Zachowaj oba hasła w menedżerze haseł. Klient sparuje certyfikat i zainicjuje bazę.
-6. Otwórz [panel lokalny](http://127.0.0.1:18765). Wklej kod bieżącej sesji z terminala i kliknij **Połącz**, następnie **Odblokuj**. Nie udostępniaj kodu. Pozostaw terminal otwarty. Panel nie wymaga publicznego portu HTTP na VPS. Używaj aktualnego Dockera i [publikacji wyłącznie na adresie zwrotnym](https://docs.docker.com/engine/network/port-publishing/).
-7. Wybierz **Dodaj serwer** i użyj **Generuj Ed25519** dla konta z WordPressem. To drugi, niezależny kierunek SSH. Po skanie kliknij **Odśwież**. Przed włączeniem zadań przeczytaj [zasady automatyzacji](automatyzacja.md).
+5. Po komunikacie **Logowanie SSH działa** podaj katalog projektu na VPS. Domyślna wartość pochodzi z WPF1 lub jest ustawiona na `~/wp-fleet`. Jeśli sklonowano repozytorium gdzie indziej, w katalogu zawierającym install.sh wykonaj na VPS `pwd` i wklej wynik. Możesz też wpisać np. `~/projekty/wp-fleet`. Po udanym parowaniu katalog nie jest potrzebny podczas logowania.
+6. Ustaw **osobne hasło profilu bazy** o długości co najmniej 12 znaków i powtórz je. Zachowaj oba hasła w menedżerze haseł. Klient sparuje certyfikat i zainicjuje bazę.
+7. Otwórz [panel lokalny](http://127.0.0.1:18765). Wklej kod bieżącej sesji z terminala i kliknij **Połącz**, następnie **Odblokuj**. Nie udostępniaj kodu. Pozostaw terminal otwarty. Panel nie wymaga publicznego portu HTTP na VPS. Używaj aktualnego Dockera i [publikacji wyłącznie na adresie zwrotnym](https://docs.docker.com/engine/network/port-publishing/).
+8. Wybierz **Dodaj serwer** i użyj **Generuj Ed25519** dla konta z WordPressem. To drugi, niezależny kierunek SSH. Po skanie kliknij **Odśwież**. Przed włączeniem zadań przeczytaj [zasady automatyzacji](automatyzacja.md).
 
 ## Kolejne uruchomienia
 
@@ -43,29 +44,26 @@ Uruchom ten sam skrypt. Naciśnij Enter przy pytaniu o zmianę adresu, podaj has
 
 Zamknięcie karty pozostawia klienta uruchomionego. **Ctrl+C** w terminalu kończy klienta i tunel. Zadania na VPS mogą pracować do wygaśnięcia sesji. Przycisk **Zablokuj** zatrzymuje pracę serwera i zamyka bazę. Po restarcie VPS ponownie odblokuj bazę.
 
-## Kopia profilu
+## Automatyczna kopia i przeniesienie profilu
 
-Wolumen **wp-fleet-operator** zawiera klucz SSH, certyfikaty i kopertę klucza bazy. Utrata wolumenu może uniemożliwić odblokowanie danych. Nie usuwaj wolumenu podczas porządkowania Dockera. Kopia kodu z GitHub nie zawiera profilu.
+Klient 011 po sparowaniu i przy kolejnych uruchomieniach sprawdza profil po podaniu hasła. Pierwszą kopię oraz zmiany zapisuje w **operator-backups** obok client.cmd lub client.sh. Brak zmian względem ostatniej kopii nie tworzy duplikatu. Plik `operator-….wpfleet` jest weryfikowany przez odszyfrowanie przed publikacją. Starsze kopie pozostają na dysku. Jeżeli zapis się nie uda, kreator wyświetli ostrzeżenie i nadal pozwoli uruchomić panel. Sprawdź miejsce i uprawnienia folderu.
 
-Po zatrzymaniu panelu w katalogu projektu wykonaj poniższe polecenie w **cmd.exe** na Windows lub w powłoce macOS/Linux. Nie używaj przekierowania binarnego w starszym PowerShell. Wybierz nową nazwę pliku, aby nie nadpisać poprzedniej kopii.
+Kopia obejmuje klucz SSH panelu, konfigurację i znane hosty, certyfikaty, zaszyfrowany klucz urządzenia, kopertę klucza bazy, port API i znacznik inicjalizacji. Protokół pliku v1 wykorzystuje [Fernet](https://cryptography.io/en/latest/fernet/) i [scrypt](https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/#scrypt) z losową solą oraz hasłem profilu bazy. Użyj długiego unikatowego hasła. Hasło SSH pozostaje oddzielne. Przechowuj oba w menedżerze haseł. Kopia obok klienta nie chroni przed utratą komputera. Przenieś ją na osobny zabezpieczony nośnik. Oddzielnie zachowaj bazę VPS, dane serwera, kopie witryn i klucz prywatny age.
 
-```sh
-docker compose -f compose.client.yaml run --rm -T --entrypoint tar panel -C /home/operator -czf - .ssh profile > ../wp-fleet-operator.tar.gz
-```
+### Na drugim komputerze
 
-Zweryfikuj zawartość przez `tar -tzf ../wp-fleet-operator.tar.gz`. Zabezpiecz archiwum na szyfrowanym nośniku poza komputerem. Tar.gz sam w sobie nie szyfruje danych. Na nowym komputerze przed pierwszym startem, wyłącznie do pustego profilu, odtwórz zaufaną kopię poleceniem w tej samej powłoce.
+1. Rozpakuj nowego klienta. **Przed pierwszym startem** utwórz folder `operator-backups` obok client.cmd i skopiuj do niego swój plik .wpfleet. Zachowaj oryginalną nazwę.
+2. Uruchom client.cmd lub sh client.sh. Na pustym wolumenie wybierz numer kopii. Domyślnie pierwsza pozycja jest najnowsza według nazwy pliku. Opcja 0 tworzy nowy profil.
+3. Podaj hasło profilu bazy do odszyfrowania. Dalej zaloguj się dotychczasowymi hasłami SSH i profilu. Nie uruchamiaj init ani ponownego parowania VPS.
 
-```sh
-docker compose -f compose.client.yaml run --build --rm -T --entrypoint tar panel -C /home/operator -xzf - < ../wp-fleet-operator.tar.gz
-```
-
-Oddzielnie zachowaj dane serwera i prywatną tożsamość age do odtwarzania kopii witryn.
+Kreator nie nadpisuje istniejących danych. Jeśli masz już inny profil na tym komputerze, zachowaj go i użyj odrębnego lokalnego silnika Docker. Odtworzenie przenosi tę samą tożsamość operatora. Nie pozwala odwołać dostępu tylko jednego urządzenia. Kreator obsługuje format .wpfleet. Aby przenieść działający profil 010, uruchom na pierwszym komputerze nowego klienta z dotychczasowym wolumenem i użyj wygenerowanego pliku.
 
 ## Gdy coś nie działa
 
 | Objaw | Co sprawdzić |
 |---|---|
 | Docker nie odpowiada | Sprawdź `docker version`, `docker compose version` i `docker context show`. Wymagany jest lokalny silnik z obsługą [compose run](https://docs.docker.com/reference/cli/docker/compose/run/). |
+| Po akceptacji odcisku pojawia się CalledProcessError w kliencie 010 | Pobierz nowego klienta, zachowaj wolumen wp-fleet-operator i podaj faktyczny katalog. Sprawdź, czy konto SSH ma dostęp do install.sh oraz secrets/bootstrap/ready. |
 | Permission denied (publickey) | Zweryfikuj konto, port, uprawnienia ~/.ssh i obecność klucza w authorized_keys. Po ponownym uruchomieniu kreator pokaże tę samą komendę. |
 | administratively prohibited | Konto musi mieć prawo do lokalnego przekierowania TCP do 127.0.0.1 na porcie API. Sprawdź AllowTcpForwarding i PermitOpen w konfiguracji SSH oraz ograniczenia przypisane do klucza. |
 | Adres zajęty | Zakończ poprzedni panel. Używaj dokładnie 127.0.0.1:18765. Nie publikuj portu na wszystkich interfejsach. |

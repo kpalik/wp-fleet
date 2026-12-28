@@ -30,7 +30,8 @@ def decrypt(where, password):
         "-pkeyopt","rsa_oaep_md:sha256"],input=password+b"\n")
 
 
-def pair(alias, where, password):
+def pair(alias, where, password, run=None):
+    run = run or remote
     if len(password)<12:
         raise ValueError("Użyj co najmniej 12 znaków.")
     where.mkdir(parents=True,mode=0o700,exist_ok=True)
@@ -47,14 +48,14 @@ def pair(alias, where, password):
                 "-out",str(wrapped)],input=secrets.token_bytes(32),check=True)
     secret=decrypt(where,password)
     if not (where/"server.crt").exists():
-        remote(alias,"pair",cert.read_bytes())
-        port,server=remote(alias,"public").split(b"\n",1)
+        run(alias,"pair",cert.read_bytes())
+        port,server=run(alias,"public").split(b"\n",1)
         if not 1024<=int(port)<=65535 or not server.startswith(b"-----BEGIN CERTIFICATE-----"):
             raise ValueError("Błędna odpowiedź serwera.")
         (where/"port").write_text(str(int(port)))
         (where/"server.crt").write_bytes(server)
     if not (where/"initialized").exists():
-        remote(alias,"init",secret)
+        run(alias,"init",secret)
         (where/"initialized").touch()
 
 

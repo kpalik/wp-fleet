@@ -1,6 +1,6 @@
 # Architektura i decyzje
 
-**Stan pilotażu 010.** [Klient kontenerowy](klient.md) udostępnia lokalny panel przeglądarkowy. Wolumen wp-fleet-operator przechowuje profil operatora. API VPS pozostaje dostępne przez SSH i mTLS. W pilotażu klucz bazy chroni lokalna koperta RSA-OAEP i prywatny klucz operatora zabezpieczony hasłem. Certyfikat urządzenia i koperta korzystają z tej samej pary RSA. To uproszczenie pilotażu. Docelowo oddzielić tożsamość mTLS od klucza koperty i przygotować rotację. Klucze SSH są niezależne. Domyślne okno instalatora to tydzień, po restarcie wymagana jest ponowna autoryzacja. Dalsza część dokumentu opisuje architekturę docelową.
+**Stan pilotażu 011.** [Klient kontenerowy](klient.md) udostępnia lokalny panel przeglądarkowy. Wolumen wp-fleet-operator przechowuje profil operatora. Szyfrowane migawki profilu trafiają do operator-backups na komputerze. Format i procedurę odtwarzania opisuje [instrukcja](klient.md). API VPS pozostaje dostępne przez SSH i mTLS. W pilotażu klucz bazy chroni lokalna koperta RSA-OAEP i prywatny klucz operatora zabezpieczony hasłem. Certyfikat urządzenia i koperta korzystają z tej samej pary RSA. To uproszczenie pilotażu. Docelowo oddzielić tożsamość mTLS od klucza koperty i przygotować rotację. Klucze SSH są niezależne. Domyślne okno instalatora to tydzień, po restarcie wymagana jest ponowna autoryzacja. Dalsza część dokumentu opisuje architekturę docelową.
 
 ## ADR 01 · Jeden serwis na prywatnym VPS
 

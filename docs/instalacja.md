@@ -1,4 +1,4 @@
-# Instalacja pilotażu 010
+# Instalacja pilotażu 011
 
 **Jeśli serwer jest już przygotowany, przejdź do [instalacji klienta na Windows, macOS lub Linux](klient.md).**
 
@@ -14,7 +14,7 @@ cd wp-fleet
 bash install.sh
 ```
 
-Przy instalacji offline użyj lokalnego pakietu Git zamiast URL w poleceniu clone. Zachowaj katalog ~/wp-fleet. Nie zmieniaj nazwy po sparowaniu. Skrypt nie instaluje systemowych pakietów, nie edytuje sshd i nie modyfikuje firewalla.
+Przy instalacji offline użyj lokalnego pakietu Git zamiast URL w poleceniu clone. Katalog instalacyjny może być dowolny. Wybierz go przed instalacją. Po instalacji zachowaj ścieżkę, bo Docker używa jej do montowania certyfikatów. Skrypt nie instaluje systemowych pakietów, nie edytuje sshd i nie modyfikuje firewalla.
 
 | Pytanie | Domyślnie | Znaczenie |
 |---|---|---|
@@ -25,6 +25,12 @@ Przy instalacji offline użyj lokalnego pakietu Git zamiast URL w poleceniu clon
 Wymagane są prawa tworzenia katalogu oraz ustawienia UID 10001 przez Dockera. Jeśli zamontowany dysk tego nie obsługuje, instalator zgłosi błąd. Nie nadawaj praw 777. Gdy /storage nie jest zamontowany, procedura się zatrzyma. Sprawdź również `findmnt -T /storage`. Na świeżym VPS bez dodatkowego dysku wskaż inną ścieżkę. Używaj wolnego portu. Obraz buduje się na VPS i wymaga pobrania pakietów. Przy bardzo małej pamięci budowa Go może wymagać innej maszyny.
 
 Etap setup buduje obraz, testuje zapis, przygotowuje TLS i wolumen. Serwer wystartuje dopiero podczas parowania. Powtórzenie setup nie aktualizuje obrazu i nie usuwa danych.
+
+### Przekazanie ustawień do klienta
+
+Po udanej instalacji zachowaj otwarte okno SSH. Na komputerze operatora uruchom klienta i wklej linię **WPF1:…** w pole adresu. Zawiera nazwę hosta, port SSH widoczny na VPS, login, pełny katalog i, gdy jest dostępny, odcisk Ed25519. Porównaj je z danymi używanymi przy logowaniu. Kreator pozwala poprawić wartości. Klucz prywatny operatora powstaje lokalnie. Dane WPF1 są zakodowane, nie są tajnym tokenem dostępu.
+
+W wersji 011 ponownie pokażesz instrukcję poleceniem `bash install.sh client` w katalogu instalacji. Na starszym serwerze po prostu wpisz parametry ręcznie. Aktualizacja VPS nie jest wymagana. Przy już sparowanym urządzeniu użyj [kopii profilu](klient.md#na-drugim-komputerze).
 
 ## 2. Komputer operatora
 

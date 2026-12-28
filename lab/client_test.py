@@ -1,5 +1,6 @@
 """Disposable SSH endpoint, synthetic bootstrap and real mTLS API, inside sbx only."""
 import os
+import base64
 import pty
 import secrets
 import select
@@ -12,6 +13,8 @@ prefix="panel-test-"+secrets.token_hex(5)
 containers=[]
 profile=prefix+"-profile"
 db=prefix+"-db"
+original=profile
+restored=prefix+"-restored"
 password=secrets.token_hex(16)
 
 def docker(*args,data=None):
@@ -35,7 +38,7 @@ def launch():
     fd,slave=pty.openpty()
     name=prefix+str(len(containers))
     containers.append(name)
-    proc=sp.Popen(["docker","run","-it","--name",name,"--network",prefix,"--read-only","--tmpfs","/tmp:mode=1777","--cap-drop=ALL","-v",profile+":/home/operator","wp-fleet-client-panel"],stdin=slave,stdout=slave,stderr=slave)
+    proc=sp.Popen(["docker","run","-it","--name",name,"--network",prefix,"--read-only","--tmpfs","/tmp:mode=1777","--cap-drop=ALL","-v",profile+":/home/operator","-v",str(exports)+":/recovery","wp-fleet-client-panel"],stdin=slave,stdout=slave,stderr=slave)
     os.close(slave)
 
 def stop():
@@ -44,9 +47,12 @@ def stop():
     os.close(fd)
 
 with tempfile.TemporaryDirectory() as tmp:
+    exports=Path(tmp)/"exports"
+    exports.mkdir()
+    exports.chmod(0o2777)
     try:
         docker("network","create","--internal",prefix)
-        for vol in (profile,db):docker("volume","create",vol)
+        for vol in (original,restored,db):docker("volume","create",vol)
         tmp=tmp+"/tls"
         tls=Path(tmp)
         tls.mkdir()
@@ -64,11 +70,14 @@ esac
 """)
         (tls/"install.sh").chmod(0o444)
         ssh=prefix+"-ssh"
-        docker("run","-d","--name",ssh,"--network",prefix,"--network-alias","target","-v",tmp+":/lab:ro","--entrypoint","sh","wpf-lab-host","-ec","mkdir -p /run/sshd /home/fleet/wp-fleet; cp /lab/install.sh /home/fleet/wp-fleet/; ssh-keygen -q -t ed25519 -N '' -f /tmp/host; exec /usr/sbin/sshd -D -e -h /tmp/host -o AllowTcpForwarding=local -o PermitOpen=127.0.0.1:8443 -o AllowUsers=fleet -o AuthenticationMethods=publickey -o AuthorizedKeysFile=/etc/ssh/lab.pub")
+        docker("run","-d","--name",ssh,"--network",prefix,"--network-alias","target","-v",tmp+":/lab:ro","--entrypoint","sh","wpf-lab-host","-ec","mkdir -p /run/sshd /home/fleet/projekty/wp-fleet; mkdir -p /home/fleet/projekty/wp-fleet/secrets/bootstrap; touch /home/fleet/projekty/wp-fleet/secrets/bootstrap/ready; cp /lab/install.sh /home/fleet/projekty/wp-fleet/; ssh-keygen -q -t ed25519 -N '' -f /tmp/host; exec /usr/sbin/sshd -D -e -h /tmp/host -o AllowTcpForwarding=local -o PermitOpen=127.0.0.1:8443 -o AllowUsers=fleet -o AuthenticationMethods=publickey -o AuthorizedKeysFile=/etc/ssh/lab.pub")
         containers.append(ssh)
         launch()
         expect("Enter passphrase",password)
         expect("same passphrase",password)
+        line=base64.b64encode(b"internal\n2222\nfleet\n/home/fleet/missing\n\n").decode()
+        expect("Adres VPS","WPF1:"+line)
+        expect("Użyć tych ustawień","n")
         expect("Adres VPS","target")
         expect("Port SSH","22")
         expect("Login SSH","fleet")
@@ -78,6 +87,9 @@ esac
         docker("exec","-i",ssh,"sh","-c","cat >/etc/ssh/lab.pub; chmod 644 /etc/ssh/lab.pub",data=pub+b"\n")
         os.write(fd,b"\n")
         expect("yes/no","yes")
+        expect("Katalog wp-fleet","")
+        expect("Podać inną ścieżkę","t")
+        expect("Katalog wp-fleet","/home/fleet/projekty/wp-fleet")
         expect("Nowe hasło",password)
         expect("Powtórz hasło",password)
         for _ in range(80):
@@ -104,8 +116,38 @@ esac
         expect("Hasło profilu",password)
         expect("Otwórz http")
         stop()
-        print("PASS interactive SSH setup, pairing, SQLCipher init, mTLS, second login")
+        copies=list(exports.glob("*.wpfleet"))
+        assert len(copies)==1
+        snapshot=copies[0]
+        data=snapshot.read_bytes()
+        assert password.encode() not in data and pub not in data
+        profile=restored
+        launch()
+        expect("Numer kopii","1")
+        expect("Hasło profilu z kopii","invalid")
+        expect("uszkodzona kopia")
+        stop()
+        snapshot.unlink()
+        snapshot.write_bytes(data[:-8]+b"damaged!")
+        snapshot.chmod(0o644)
+        launch()
+        expect("Numer kopii","1")
+        expect("Hasło profilu z kopii",password)
+        expect("uszkodzona kopia")
+        stop()
+        snapshot.write_bytes(data)
+        launch()
+        expect("Numer kopii","1")
+        expect("Hasło profilu z kopii",password)
+        expect("Odtworzono profil")
+        expect("[t/N]","n")
+        expect("Enter passphrase",password)
+        expect("Hasło profilu",password)
+        expect("Otwórz http")
+        assert docker("exec",containers[-1],"cat","/home/operator/.ssh/control.pub")==pub
+        stop()
+        print("PASS SSH custom path, pairing, mTLS, restart, backup, wrong password, damage, restore on second volume")
     finally:
         for name in reversed(containers):sp.run(["docker","rm","-f",name],stdout=sp.DEVNULL)
-        for vol in (profile,db):sp.run(["docker","volume","rm",vol],stdout=sp.DEVNULL)
+        for vol in (original,restored,db):sp.run(["docker","volume","rm",vol],stdout=sp.DEVNULL)
         sp.run(["docker","network","rm",prefix],stdout=sp.DEVNULL)

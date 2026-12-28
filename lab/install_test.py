@@ -1,11 +1,15 @@
 """Disposable installer regression inside sbx only. Replaces remote shell with local Bash."""
 import os
+import sys
 import secrets
 import shutil
 import subprocess as sp
 import tempfile
 import importlib.util
 from pathlib import Path
+
+sys.path.insert(0,str(Path('deploy').resolve()))
+from client import connection_info
 
 os.umask(0o077)
 spec=importlib.util.spec_from_file_location("pilot",Path("deploy/fleetctl.py"))
@@ -33,7 +37,16 @@ with tempfile.TemporaryDirectory() as work:
         return sp.check_output(["bash","install.sh",action],input=payload,cwd=repo)
     pilot.remote=local
     try:
+        os.environ.pop("SSH_CONNECTION",None)
         log=local("local","setup",(str(base/"storage")+"\n18453\n168\n").encode())
+        os.environ["SSH_CONNECTION"]="192.0.2.1 54000 192.0.2.2 2244"
+        assert connection_info(local("local","client").decode().splitlines()[-1])[1]==2244
+        del os.environ["SSH_CONNECTION"]
+        info=local("local","client")
+        line=next(x for x in info.decode().splitlines() if x.startswith("WPF1:"))
+        assert line.encode() in log and connection_info(line)[3]==str(repo)
+        assert connection_info(line)[1] > 0
+        print("PASS installer handoff")
         local("local","setup")
         pilot.pair("local",profile,password)
         call=pilot.request(18453,profile,password)

@@ -40,11 +40,48 @@ start(){
     -e "FLEET_STORAGE_ID=$id" -e "FLEET_SESSION_HOURS=$hours" "$image" >/dev/null
 }
 
+client_info(){
+  local host ssh_port user fingerprint="" line
+  user=$(id -un)
+  host=$(hostname -f 2>/dev/null || uname -n)
+  ssh_port=22
+  if [[ -n "${SSH_CONNECTION:-}" ]]; then
+    read -r _ _ _ ssh_port <<< "$SSH_CONNECTION"
+  fi
+  if [[ -r /etc/ssh/ssh_host_ed25519_key.pub ]] && command -v ssh-keygen >/dev/null; then
+    line=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 2>/dev/null || true)
+    read -r _ fingerprint _ <<< "$line"
+  fi
+  echo
+  echo "WP Fleet • połączenie z komputera operatora"
+  echo "Konto: $user   Host: $host   Port SSH: $ssh_port   Port API (lokalny): $port"
+  echo "Katalog: $base"
+  echo "Host i port SSH są podpowiedziami. Przy NAT użyj w kreatorze adresu i portu z działającej sesji SSH."
+  if [[ -n "$fingerprint" ]]; then
+    echo "Odcisk klucza hosta Ed25519: $fingerprint"
+  else
+    echo "Sprawdź odcisk Ed25519 hosta w zaufanej konsoli serwera."
+  fi
+  if [[ -f "$tls/device.crt" ]]; then
+    echo "Urządzenie już sparowane. Użyj istniejącego profilu lub odtwórz jego kopię."
+    return
+  fi
+  echo "1. Pobierz i rozpakuj https://github.com/kpalik/wp-fleet/archive/refs/heads/main.zip"
+  echo "2. Na komputerze uruchom client.cmd (Windows) lub sh client.sh (macOS/Linux)."
+  echo "3. W polu Adres VPS wklej całą linię WPF1 poniżej. To dane konfiguracji, nie polecenie powłoki."
+  echo "4. Zostaw sesję SSH otwartą. Kreator wygeneruje klucz i pokaże komendę do wykonania tutaj."
+  echo "Nie udostępniaj danych połączenia. Ponowne wyświetlenie: bash install.sh client"
+  printf 'WPF1:'
+  printf '%s\n' "$host" "$ssh_port" "$user" "$base" "$fingerprint" | openssl base64 -A
+  echo
+}
+
 case "${1:-setup}" in
   setup)
     if [[ -f "$state/ready" ]]; then
       read_config
       echo "Konfiguracja już istnieje. Zachowano bazę i klucze. Port lokalny $port."
+      client_info
       exit 0
     fi
     [[ ! -e "$state" ]] || fail "Niekompletna konfiguracja. Sprawdź secrets/bootstrap przed ponowieniem."
@@ -87,7 +124,13 @@ case "${1:-setup}" in
     docker run --rm --network none --user 0:0 --entrypoint chown --mount "type=bind,source=$tls,target=/tls" "$image" 10001:10001 /tls/server.key
     docker volume create "$volume" >/dev/null
     touch "$state/ready"
-    echo "Serwer przygotowany. Na komputerze operatora uruchom client.cmd (Windows) lub sh client.sh (macOS/Linux) z katalogu projektu."
+    echo "Serwer przygotowany."
+    client_info
+    ;;
+  client)
+    [[ -f "$state/ready" ]] || fail "Brak gotowej instalacji."
+    port=$(cat "$state/port")
+    client_info
     ;;
   pair)
     read_config
@@ -114,5 +157,5 @@ case "${1:-setup}" in
     read_config
     start
     ;;
-  *) fail "Obsługiwane polecenia: setup, pair, public, init, start" ;;
+  *) fail "Obsługiwane polecenia: setup, client, pair, public, init, start" ;;
 esac
