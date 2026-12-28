@@ -4,15 +4,15 @@ Na początku użyj własnego testowego hostingu. Zapisanie [planu](automatyzacja
 
 ## 1. Ubuntu na VPS
 
-Wymagane są Bash, Git, OpenSSL, mountpoint, realpath, lokalny Docker Engine z BuildKit oraz dostęp do niego dla użytkownika wdrażającego. Dostęp do Dockera daje bardzo szerokie uprawnienia. Użyj dedykowanego zaufanego konta. Instalator korzysta z docker run i nie wymaga Compose. Repozytorium pozostaje lokalne. Przenieś wp-fleet-009.bundle na serwer przez SCP w sprawdzonej sesji SSH. Z katalogu domowego konta wdrożeniowego wykonaj poniższe polecenia.
+Wymagane są Bash, Git, OpenSSL, mountpoint, realpath, lokalny Docker Engine z BuildKit oraz dostęp do niego dla użytkownika wdrażającego. Dostęp do Dockera daje bardzo szerokie uprawnienia. Użyj dedykowanego zaufanego konta. Instalator korzysta z docker run i nie wymaga Compose. Z katalogu domowego konta wdrożeniowego wykonaj poniższe polecenia.
 
 ```bash
-git clone ./wp-fleet-009.bundle wp-fleet
+git clone https://github.com/kpalik/wp-fleet.git wp-fleet
 cd wp-fleet
 bash install.sh
 ```
 
-Po publikacji w pierwszym poleceniu można zastąpić plik adresem Git. Zachowaj katalog ~/wp-fleet. Nie zmieniaj nazwy po sparowaniu. Skrypt nie instaluje systemowych pakietów, nie edytuje sshd i nie modyfikuje firewalla.
+Przy instalacji offline użyj lokalnego pakietu Git zamiast URL w poleceniu clone. Zachowaj katalog ~/wp-fleet. Nie zmieniaj nazwy po sparowaniu. Skrypt nie instaluje systemowych pakietów, nie edytuje sshd i nie modyfikuje firewalla.
 
 | Pytanie | Domyślnie | Znaczenie |
 |---|---|---|

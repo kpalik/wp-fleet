@@ -52,3 +52,4 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Dodano [kolejkę i Wordfence](automatyzacja.md), migrację 009, formularz klucza, widok wykonania i demonstrację panelu.
 - Pierwsza próba instalacji wersji przypiętej przez WP-CLI zatrzymała się na braku usługi katalogowej w izolacji. Stan unknown powstrzymał dalszą pracę. W laboratorium dodano lokalną odpowiedź katalogu i ponowiono próbę z sukcesem.
 - Kolejne etapy obejmują próbę z autoryzowanym dostępem do Wordfence, odzyskiwanie z kopii kolejki, ręczne rozstrzyganie stanu unknown i pomiar opóźnień na wielu kontach.
+- Przygotowano pierwsze publiczne wydanie pilotażowe w repozytorium kpalik/wp-fleet. Test kontenera potwierdził przez mTLS zapis, odczyt statusu i usunięcie syntetycznego tokenu.
