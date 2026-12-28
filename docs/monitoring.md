@@ -1,0 +1,44 @@
+# Od dodania serwera do planu obsługi
+
+## Praca operatora
+
+1. Dodaj hosting, konto, sprawdzony klucz hosta i tożsamość logowania. Użyj podpowiedzi hostingu lub własnych ustawień. Wprowadź absolutne ścieżki bez globów, oddzielone znakiem |. Zamiast ~/domains/*/public_html można zatwierdzić /home/login/domains albo wskazać konkretne katalogi. Używaj tylko własnych, zatwierdzonych katalogów. Skan nie podąża za linkami symbolicznymi. Dla wdrożeń releases wskazuj rzeczywisty katalog.
+2. Bez zgody na WP-CLI skan odczytuje nazwy plików. Po zaznaczeniu zgody uruchamia WP-CLI również w kolejnych znalezionych instalacjach tych katalogów. Konfiguracja PHP i mu-plugins mogą wtedy wykonywać kod. Potwierdź wyłącznie zaufany zakres. Ponowne przesłanie identycznego konta i kluczy pozwala zmienić zakres. Nowy zestaw katalogów zastępuje wcześniejszy.
+3. Po odblokowaniu serwer co 10 sekund wybiera kolejne konto do przeglądu, wyznaczając następny termin za godzinę. Jeden wykonawca, do czterech minut na konto. Opóźnienia są możliwe przy wielu hostach. Odśwież panel, by sprawdzić wynik. Stan ok oznacza ukończony skan, partial niepełne wyniki, error błąd połączenia. Nie oznaczamy witryn jako zaginionych po błędzie częściowym.
+4. Dwuklik pokazuje adresy home i siteurl, nazwę strony, kontakt administracyjny, listę loginów i adresów administratorów oraz wersje komponentów. Źródłem są opcje WordPress i [wp user list](https://developer.wordpress.org/cli/commands/user/list/). Nie zbieramy haseł ani ich skrótów. Przy błędzie zachowujemy ostatnie dostępne dane, więc trzeba uwzględnić czas odczytu i stan serwera.
+5. Zaznacz witrynę i wybierz **Edytuj plan**. Wstępnie obie opcje są wyłączone. Zmiany wersjonujemy. Zmiana zakresu anuluje przestarzałe automatyczne zadania oczekujące. Przed zapisaniem przeczytaj [zasady wykonania](automatyzacja.md).
+
+## Profile i wersje PHP
+
+[Katalog](../internal/catalog/defaults.json) zawiera wzorce DHOSTING, PROGRESO, LH, ZENBOX i MYDEVIL z materiałów operatora. Port i polecenie to podpowiedzi, nie gwarancja działania. Podawaj wp, php83 i ścieżkę do PHAR lub dwa pełne adresy plików bez spacji. PHP i WP-CLI muszą działać dla całego konta w tym pilotażu.
+
+| Profil | Zakres oprócz bazy |
+|---|---|
+| auto | Pełna kopia klasyczna albo uploady Bedrock |
+| full | Cały katalog klasycznej instalacji |
+| content | wp-content |
+| uploads | wp-content/uploads |
+| media-themes | wp-content/uploads i wp-content/themes |
+| bedrock | web/app/uploads, bez .env i kodu z repozytorium |
+
+Nowe profile można dopisać do katalogu i przebudować obraz. Mechanizm rozpoznaje typową strukturę [Bedrock](https://roots.io/bedrock/docs/folder-structure/) po composer.json, config/application.php i rdzeniu web/wp. Zmiany kodu pozostają w GitHub Actions. Odtworzenie wymaga też właściwego wydania aplikacji i oddzielnych sekretów. Rzeczywista ścieżka współdzielonych uploadów wymaga potwierdzenia. Nietypowa struktura pozostaje unknown, bez aktualizacji.
+
+PHP CLI pochodzi z wykonywanego procesu WP-CLI. Opcjonalny [plik MU-plugin](../deploy/wp-fleet-php.php) umieszczony po przeglądzie w katalogu mu-plugins rejestruje w lokalnej opcji wersję PHP i czas żądania WWW, najwyżej raz na godzinę przy niezmienionej wersji. Nie ma publicznego endpointu. Dla Bedrock wdrażać go przez repozytorium. Bez wtyczki lub ruchu WWW pomiar może być pusty albo stary. Nie kopiowano jej na strony klientów.
+
+## Poprawki bezpieczeństwa
+
+Wspólny dla VPS [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) dostarcza po konfiguracji komunikaty o poprawkach. Wymaga tokenu z konta Wordfence i spełnienia warunków licencji. Nie wysyłać nazw klientów ani adresów ich stron. Uwzględnić limit dostawcy, obsługę HTTP 429, datę pobrania i ponowienia. [Patchstack](https://docs.patchstack.com/api-solutions/threat-intelligence-api/overview/) może dodatkowo dostarczać status aktywnego wykorzystania i priorytet. Włączenie integracji pozostaje osobnym etapem. Nie pobrano prywatnego tokenu ani danych o klientach.
+
+CVE to identyfikator. [CVSS](https://www.first.org/cvss/v3.1/specification-document) opisuje dotkliwość techniczną. Nie każda poprawka ma nadany CVE lub wynik. Nie klasyfikować wydania jako bezpiecznego tylko dlatego, że brak danych.
+
+| Sygnał po potwierdzeniu zakresu poprawki | Plan decyzji |
+|---|---|
+| Potwierdzone aktywne wykorzystanie lub CVSS ≥ 9,0 dla poprawki bezpieczeństwa | Pilnie po otrzymaniu informacji |
+| Pozostałe potwierdzone poprawki bezpieczeństwa, w tym bez oceny | Najbliższa kontrola godzinna |
+| Zwykła aktualizacja | Nocne okno w ustalonej strefie |
+| Nieznana wersja naprawiona, pakiet, zgodność lub przeterminowane dane | Przegląd operatora |
+| Bedrock | Powiadomić właściciela wdrożenia, bez zmian przez WP-CLI |
+
+Przed działaniem sprawdzić bieżącą wersję i stan HTTP, wykonać oraz zweryfikować pełną kopię. Nawet przy wyłączonej kopii cyklicznej aktualizacja jej wymaga. Kontrolować po każdym etapie działanie witryny przez HTTPS i oczekiwany znacznik treści. Po błędzie przerwać kolejne kroki. Aktualizować wyłącznie zatwierdzone pakiety. Kolejność to rdzeń, wtyczki, motywy i tłumaczenia dla tych grup. Kopia regularna co 24 lub 48 h. Zapisany interwał przeglądu aktualizacji to 4 h, oddzielnie od godzinnego monitoringu i ścieżki bezpieczeństwa.
+
+**Obecny zakres.** Powyższa tabela to polityka docelowa. Wersja 009 stosuje [dopasowanie konkretnych wydań](automatyzacja.md). Nie obsługuje jeszcze powiadomień ani priorytetów według CVSS.

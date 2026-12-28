@@ -1,0 +1,116 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"wp-fleet/db"
+	"wp-fleet/internal/backup"
+	"wp-fleet/internal/inventory"
+)
+
+type fixtureTransport struct{}
+
+func (fixtureTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Header.Get("Authorization") != "Bearer synthetic-only" {
+		return nil, errors.New("bad test auth")
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"fixture":{"software":[{"type":"plugin","slug":"fleet-fixture","patched":true,"patched_versions":["1.1.0"]}],"cvss":{"score":9.2}}}`))}, nil
+}
+
+func TestQueueWordPress(t *testing.T) {
+	if os.Getenv("WP_FLEET_LAB") != "1" {
+		t.Skip("requires disposable lab")
+	}
+	s, err := db.Init(filepath.Join(t.TempDir(), "lab.db"), bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	cert := &x509.Certificate{Raw: []byte("lab")}
+	a := api{store: s, session: context.Background(), expires: time.Now().Add(time.Hour), pin: sha256.Sum256(cert.Raw)}
+	call := func(method, path string, data []byte) []byte {
+		r := httptest.NewRequest(method, "/v1/"+path, bytes.NewReader(data))
+		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}, VerifiedChains: [][]*x509.Certificate{{cert}}}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code >= 300 {
+			t.Fatal(path, w.Code)
+		}
+		return w.Body.Bytes()
+	}
+	call("PUT", "wordfence", []byte("synthetic-only"))
+	a.syncFeed(fixtureTransport{})
+	if bytes.Contains(call("GET", "wordfence", nil), []byte("synthetic-only")) || len(a.releases) != 1 {
+		t.Fatal("feed")
+	}
+	sitesRaw, e := os.ReadFile("/tmp/lab-inventory.json")
+	var sites []inventory.Site
+	if e != nil || json.Unmarshal(sitesRaw, &sites) != nil || len(sites) != 1 {
+		t.Fatal("inventory fixture")
+	}
+	raw, _ := os.ReadFile("/tmp/client")
+	ref, e := s.SaveIdentity(raw, sha256.Sum256(raw), false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id, e := s.AddMonitor(db.Monitor{Address: "source", Port: 22, Login: "fleet", Client: "demo", HostKey: "fixture", Identity: ref, Roots: []string{"/var/www"}, Argv: []string{"wp"}, Metadata: true})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = s.RecordScan(id, sites, "ok"); e != nil {
+		t.Fatal(e)
+	}
+	recipient, _ := os.ReadFile("/tmp/recipient")
+	payload, _ := json.Marshal(map[string]any{"site_id": 1, "version": 1, "backup": true, "update": true, "profile": "uploads", "recipient": strings.TrimSpace(string(recipient)), "approved": []string{"plugin:fleet-fixture"}, "health": "https://fleet.test/", "marker": "FleetLab"})
+	call("PUT", "automation", payload)
+	checks := 0
+	health := func(ctx context.Context, address, marker string) error {
+		checks++
+		b, e := exec.CommandContext(ctx, "curl", "-fsS", "--noproxy", "*", "--connect-to", "fleet.test:80:source-www:80", "http://fleet.test/").Output()
+		if e != nil || !bytes.Contains(b, []byte(marker)) {
+			return errors.New("HTTP")
+		}
+		return nil
+	}
+	connect := func(ctx context.Context, h db.Monitor, key []byte) (remoteCommand, func(), error) {
+		if !bytes.Equal(raw, key) {
+			return nil, nil, errors.New("ssh identity")
+		}
+		return func(c context.Context, cmd string) *exec.Cmd {
+			p := exec.CommandContext(c, "ssh", "-F", "/tmp/config", "source", cmd)
+			p.Stderr = os.Stderr
+			return p
+		}, func() {}, nil
+	}
+	for range 3 {
+		a.workOnce(connect, health, backup.Volume{Dir: "/backups", ID: "test", Reserve: 64 << 20})
+	}
+	q := call("GET", "queue", nil)
+	var rows []struct{ Status, Code, Object string }
+	if json.Unmarshal(q, &rows) != nil || len(rows) != 2 || rows[0].Code != "updated_1" || rows[1].Code != "verified" || checks != 2 {
+		t.Fatal(string(q), checks)
+	}
+	for _, r := range rows {
+		if r.Status != "ok" || r.Object == "" {
+			t.Fatal(r)
+		}
+	}
+	if err = os.WriteFile("/tmp/queue-results", q, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("PASS Wordfence fixture, SQLCipher queue, automated uploads backup, full pre-update backup, real WP-CLI update and HTTP")
+}

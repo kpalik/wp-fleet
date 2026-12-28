@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!go.mod
+!cmd/
+!cmd/**/*.go
+!internal/
+!internal/**/*.go
+!internal/catalog/defaults.json
+!internal/inventory/report.php
+!db/
+!db/*.go
+!db/migrations/
+!db/migrations/*.sql

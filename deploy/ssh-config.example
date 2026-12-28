@@ -1,0 +1,12 @@
+Host wp-fleet
+    HostName vps.example.invalid
+    Port 22
+    User fleet-tunnel
+    IdentityFile ~/.ssh/wp-fleet-control
+    IdentitiesOnly yes
+    StrictHostKeyChecking yes
+    ForwardAgent no
+    ExitOnForwardFailure yes
+    # fleetctl selects a free local forwarding port automatically.
+    ServerAliveInterval 30
+    ServerAliveCountMax 3

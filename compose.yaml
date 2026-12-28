@@ -1,0 +1,22 @@
+services:
+  server:
+    build: .
+    environment:
+      FLEET_SESSION_HOURS: ${FLEET_SESSION_HOURS:-8}
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - fleet:/data
+      - ./secrets/tls:/tls:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    mem_limit: 512m
+    cpus: 1.0
+    ulimits:
+      core: 0
+    restart: unless-stopped
+volumes:
+  fleet:

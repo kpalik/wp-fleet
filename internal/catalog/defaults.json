@@ -1,0 +1,96 @@
+{
+  "php": "8.3",
+  "hosts": [
+    {
+      "name": "Dhosting",
+      "pattern": "*.dhosting.pl",
+      "port": 22,
+      "argv": [
+        "php83",
+        "/usr/local/bin/wp-cli.phar"
+      ]
+    },
+    {
+      "name": "Progreso",
+      "pattern": "*.civ.pl",
+      "port": 22,
+      "argv": [
+        "/usr/local/bin/php83",
+        "/usr/local/bin/wp"
+      ]
+    },
+    {
+      "name": "LH",
+      "pattern": "*.lh.pl",
+      "port": 40022,
+      "argv": [
+        "wp"
+      ]
+    },
+    {
+      "name": "Zenbox",
+      "pattern": "*.zenbox.pl",
+      "port": 22,
+      "argv": [
+        "php83",
+        "/usr/local/bin/wp"
+      ]
+    },
+    {
+      "name": "MyDevil",
+      "pattern": "*.mydevil.net",
+      "port": 22,
+      "argv": [
+        "wp"
+      ]
+    }
+  ],
+  "discovery": [
+    {
+      "host": "*mydevil*",
+      "pattern": "~/domains/*/public_html"
+    },
+    {
+      "host": "*.lh.pl",
+      "pattern": "~/public_html/*"
+    }
+  ],
+  "profiles": [
+    {
+      "name": "full",
+      "layout": "classic",
+      "paths": [
+        "."
+      ]
+    },
+    {
+      "name": "content",
+      "layout": "classic",
+      "paths": [
+        "wp-content"
+      ]
+    },
+    {
+      "name": "uploads",
+      "layout": "classic",
+      "paths": [
+        "wp-content/uploads"
+      ]
+    },
+    {
+      "name": "media-themes",
+      "layout": "classic",
+      "paths": [
+        "wp-content/uploads",
+        "wp-content/themes"
+      ]
+    },
+    {
+      "name": "bedrock",
+      "layout": "bedrock",
+      "paths": [
+        "web/app/uploads"
+      ]
+    }
+  ]
+}

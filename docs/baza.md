@@ -1,0 +1,64 @@
+# Baza operacyjna
+
+[009](../db/migrations/009_queue.sql) dodaje singleton wordfence (token i stan synchronizacji) oraz execution (odbiorca age, test strony, lista komponentów, tryb nocny i zegar godzinny). Migracja wyłącza wcześniejsze plany. Po aktualizacji sprawdź i zatwierdź je ponownie. Wykonawca korzysta z jobs, events, backups i changes. [Reguły](automatyzacja.md).
+
+[005](../db/migrations/005_automation.sql) dodaje wybór automatyki, typ instalacji, wersję decyzji i zakres kopii. [006](../db/migrations/006_profiles.sql) wprowadza profile i ścieżki kopii. [007](../db/migrations/007_inventory_schedule.sql) przechowuje metadane witryny i interwały. [008](../db/migrations/008_monitor.sql) zapisuje stan monitoringu, wersje oprogramowania i termin następnego skanu. Widok due_automation zwraca prace dopuszczone przez politykę. Nie uruchamia ich.
+
+[004](../db/migrations/004_ssh_defaults.sql) dodaje opcjonalny singleton ssh_defaults, hosts.use_default i widok host_identity. Dotychczasowe konta zachowują własne klucze. Dla dziedziczenia wymagane są use_default=1 i pusty ssh_identity_ref. Przy zmianach konfiguracji stosować UPDATE lub UPSERT i ponawiać weryfikację kont w stanie pending.
+
+[001](../db/migrations/001_inventory.sql) wprowadza inwentaryzację, [002](../db/migrations/002_operations.sql) kolejkę i historię, [003](../db/migrations/003_access.sql) tożsamości i ustawienia ochrony. Tabele STRICT, czas jako całkowite sekundy Unix UTC. Dla testów wymagane SQLite ≥ 3.38. Produkcyjnie wyłącznie SQLCipher z odpowiednio nowym SQLite.
+
+```mermaid
+erDiagram
+  sites ||--o| execution : ustawienia
+  wordfence {
+    BLOB token
+    INTEGER next_check
+    TEXT result
+  }
+  clients ||--o{ hosts : posiada
+  ssh_identities o|..o{ hosts : wskazanie
+  ssh_identities ||--o| ssh_defaults : domyslny
+  ssh_defaults o|..o{ hosts : dziedziczenie
+  hosts ||--o{ scan_roots : ogranicza
+  hosts ||--o| host_monitor : monitoruje
+  sites ||--o| site_details : opisuje
+  hosts ||--o{ sites : zawiera
+  sites ||--o{ schedules : planuje
+  sites ||--o| site_policies : ustawia
+  site_policies ||--o{ allowed_components : dopuszcza
+  hosts ||--o{ jobs : obsluguje
+  sites o|--o{ jobs : cel
+  jobs o|--o{ events : rejestruje
+  jobs ||--o{ backups : tworzy
+  sites ||--o{ backups : chroni
+  jobs ||--o{ changes : zmienia
+  backups ||--o{ changes : zabezpiecza
+  sites ||--o{ changes : dotyczy
+```
+
+| Dane | Reguła |
+|---|---|
+| clients, hosts, ssh_identities | Host oznacza konto. Wskazanie klucza kontrolują wyzwalacze przy weryfikacji. BLOB klucza znajduje się wewnątrz SQLCipher. Nigdy nie wystawiać tej tabeli w API. |
+| scan_roots, sites | Zapis ścieżek absolutnych po kanonizacji. Brak narzędzi dopuszczalny tylko przed aktywacją lub po wstrzymaniu. |
+| site_policies, allowed_components, schedules | Okno zaczyna się o terminie cron UTC. Brak polityki blokuje modyfikacje. Odbiorca kopii jest publiczny. |
+| jobs, events | request_id deduplikuje. status unknown zatrzymuje konto. Zdarzenie bez zadania służy np. do audytu eksportu. Wyzwalacze ograniczają UPDATE i DELETE, nie chronią przed administratorem bazy. |
+| backups, changes | Rekord kopii wskazuje zaszyfrowany obiekt. Zmiana zapisuje wersje i kopię tej samej strony. Wiersz planu wstawić przed aktualizacją. |
+
+Aplikacja sprawdza poprawność przejść stanów, kompletność zakresu backupu, jego świeżość i zgodność z bieżącym zadaniem. Weryfikuje je ponownie przed zapisem zdalnym. Sam INSERT do changes sprawdza tylko typ zadania, relacje, weryfikację i brak wygaśnięcia. Wyłączyć usuwanie aktywnych kopii przy równoległej retencji. Zakazać REPLACE w dzienniku i unikać zmian kluczy głównych.
+
+## Otwarcie i migracje
+
+1. Jedno połączenie zapisujące na lokalnym dysku. Podać klucz przez API biblioteki przed odczytem stron. Sprawdzić niepusty wynik PRAGMA cipher_version oraz odczyt sqlite_master. Brak szyfru kończy start. Dla każdego połączenia włączyć i sprawdzić [foreign_keys](https://www.sqlite.org/foreignkeys.html), recursive_triggers, busy_timeout, synchronous=FULL i temp_store=MEMORY. Nie logować ustawienia klucza.
+2. Przy zatrzymanych wykonawcach zamknąć połączenia po checkpoint WAL i wykonać spójną kopię bazy oraz odpowiadającej koperty poza VPS. Zweryfikować odczyt kopii. Nie kopiować samego pliku aktywnej bazy.
+3. Odczytać user_version. Odrzucić nowszy nieznany schemat lub lukę. Wykonać kolejne pliki bez dodatkowego BEGIN, każdy ma własną transakcję. Przy błędzie ROLLBACK i zatrzymanie startu. Migracja 003 ustawia dotychczasowe zweryfikowane hosty na pending. Po przypisaniu kluczy powtórzyć test połączenia.
+4. Sprawdzić foreign_key_check, integrity_check oraz cipher_integrity_check zgodnie z [API SQLCipher](https://www.zetetic.net/sqlcipher/sqlcipher-api/). Przy awarii wrócić do poprzedniego obrazu i kompletnej kopii sprzed migracji. Brak destrukcyjnych migracji w dół.
+5. Test produkcyjny musi oddzielnie wykazać odmowę odczytu bez klucza, z błędnym kluczem i przez zwykłe SQLite, odczyt poprawny po restarcie i odtworzenie po rotacji. Test w pamięci nie sprawdza kryptografii.
+
+## Raporty
+
+- [Pokrycie kopiami](../db/reports/coverage.sql) pokazuje każdą witrynę, ostatnią weryfikację i test odtworzenia. Próg wynika z wyboru 24 lub 48 h. Raport nie rozróżnia jeszcze zakresów historycznych kopii.
+- [Operacje](../db/reports/activity.sql) grupują zadania według terminu, klienta, typu i wyniku. Średnia obejmuje prace z oboma czasami.
+- [Historia aktualizacji](../db/reports/changes.sql) pokazuje plan, wynik i kopię odniesienia według początku zadania.
+
+W dwóch ostatnich zapytaniach wiązać liczby :since i :until jako przedział lewostronnie domknięty. Na etapie MVP raporty zakładają jednego operatora uprawnionego do wszystkich klientów.

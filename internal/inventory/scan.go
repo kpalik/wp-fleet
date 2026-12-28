@@ -1,0 +1,163 @@
+package inventory
+
+import (
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"path"
+	"strings"
+	"wp-fleet/internal/catalog"
+)
+
+//go:embed report.php
+var report string
+
+type Run func(string) ([]byte, error)
+type Admin struct {
+	ID    json.Number `json:"ID"`
+	Login string      `json:"user_login"`
+	Email string      `json:"user_email"`
+}
+type Site struct {
+	Path     string   `json:"path"`
+	Layout   string   `json:"layout"`
+	Version  string   `json:"wp_version"`
+	PHP      string   `json:"php"`
+	WP       string   `json:"wp"`
+	Launcher string   `json:"launcher"`
+	Uploads  string   `json:"uploads"`
+	Details  *Details `json:"details,omitempty"`
+}
+type Details struct {
+	Home       string          `json:"home"`
+	SiteURL    string          `json:"siteurl"`
+	Title      string          `json:"title"`
+	AdminEmail string          `json:"admin_email"`
+	Admins     []Admin         `json:"admins"`
+	Runtime    json.RawMessage `json:"runtime"`
+}
+
+func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+func ValidRoot(p string) bool {
+	return len(p) < 1024 && strings.HasPrefix(p, "/") && p != "/" && path.Clean(p) == p && !strings.ContainsAny(p, "\n\r\x00*?[]")
+}
+
+func Find(run Run, root string) ([]Site, error) {
+	if !ValidRoot(root) {
+		return nil, errors.New("invalid root")
+	}
+	result, err := run("cd " + quote(root) + " && test \"$(pwd -P)\" = " + quote(root) + " && find . -maxdepth 9 \\( -name wp-content -o -name vendor -o -name node_modules -o -name .git -o -name uploads \\) -prune -o -type f \\( -name wp-load.php -o -name wp-config.php -o -name version.php -o -name index.php -o -name application.php -o -name composer.json \\) -print0")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]bool{}
+	var cores []string
+	for _, file := range strings.Split(string(result), "\x00") {
+		if file == "" {
+			continue
+		}
+		if !strings.HasPrefix(file, "./") || strings.ContainsAny(file, "\n\r") || path.Clean(file) != file[2:] {
+			return nil, errors.New("unexpected scan entry")
+		}
+		name := file[2:]
+		files[name] = true
+		if path.Base(name) == "wp-load.php" {
+			cores = append(cores, path.Dir(name))
+		}
+	}
+	out := []Site{}
+	for _, dir := range cores {
+		project := dir
+		if path.Base(dir) == "wp" && path.Base(path.Dir(dir)) == "web" {
+			project = path.Dir(path.Dir(dir))
+		}
+		layout := catalog.Classify(func(p string) bool { return files[path.Join(project, p)] })
+		if layout == "unknown" && !files[path.Join(dir, "wp-includes/version.php")] {
+			continue
+		}
+		base := path.Join(root, project)
+		if !ValidRoot(base) {
+			return nil, errors.New("invalid candidate")
+		}
+		item := Site{Path: base, Layout: layout}
+		if layout == "bedrock" {
+			item.Uploads = path.Join(base, "web/app/uploads")
+		} else if layout == "classic" {
+			item.Uploads = path.Join(base, "wp-content/uploads")
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+// Read uses the trusted operator's explicitly approved launcher for this account.
+func Read(run Run, site *Site, argv []string) error {
+	if !ValidRoot(site.Path) || (site.Layout != "classic" && site.Layout != "bedrock") || len(argv) < 1 || len(argv) > 2 {
+		return errors.New("profile required")
+	}
+	for _, arg := range argv {
+		if !ValidRoot(arg) && arg != "wp" && arg != "php" && arg != "php83" {
+			return errors.New("bad launcher")
+		}
+	}
+	wp := argv[len(argv)-1]
+	php := "php"
+	if len(argv) == 2 {
+		php = argv[0]
+	}
+	resolve := func(exe string) (string, error) {
+		b, e := run("command -v " + quote(exe))
+		p := strings.TrimSpace(string(b))
+		if e != nil || !ValidRoot(p) {
+			return "", errors.New("missing executable")
+		}
+		return p, nil
+	}
+	var err error
+	if site.WP, err = resolve(wp); err != nil {
+		return err
+	}
+	if site.PHP, err = resolve(php); err != nil {
+		return err
+	}
+	launcher := quote(site.WP)
+	site.Launcher = "direct"
+	if len(argv) == 2 {
+		site.Launcher = "php"
+		launcher = quote(site.PHP) + " " + launcher
+	}
+	core := site.Path
+	if site.Layout == "bedrock" {
+		core = path.Join(core, "web/wp")
+	}
+	prefix := "cd " + quote(site.Path) + " && " + launcher + " --path=" + quote(core) + " --skip-plugins --skip-themes --no-color "
+	data := &Details{}
+	for _, f := range []struct {
+		cmd  string
+		dest any
+	}{
+		{"option get home --format=json", &data.Home},
+		{"option get siteurl --format=json", &data.SiteURL},
+		{"option get blogname --format=json", &data.Title},
+		{"option get admin_email --format=json", &data.AdminEmail},
+		{"user list --role=administrator --fields=ID,user_login,user_email --format=json", &data.Admins},
+	} {
+		b, e := run(prefix + f.cmd)
+		if e != nil || json.Unmarshal(b, f.dest) != nil {
+			return errors.New("metadata unavailable")
+		}
+	}
+	v, e := run(prefix + "core version")
+	if e != nil || len(v) > 100 {
+		return errors.New("version unavailable")
+	}
+	site.Version = strings.TrimSpace(string(v))
+	b, err := run(prefix + "eval " + quote(report))
+	if err == nil && json.Valid(b) && strings.HasPrefix(strings.TrimSpace(string(b)), "{") {
+		data.Runtime = b
+	} else {
+		data.Runtime = json.RawMessage("{}")
+	}
+	site.Details = data
+	return nil
+}

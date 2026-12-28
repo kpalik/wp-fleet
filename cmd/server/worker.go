@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"os"
+	"wp-fleet/db"
+	"wp-fleet/internal/backup"
+	"wp-fleet/internal/maintenance"
+)
+
+var recipientRE = regexp.MustCompile("^age1[0-9a-z]{58}$")
+
+func validExecution(x db.Execution, update bool) bool {
+	if !recipientRE.MatchString(x.Recipient) {
+		return false
+	}
+	if !update {
+		return true
+	}
+	u, e := url.Parse(x.Health)
+	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || strings.TrimSpace(x.Marker) == "" || len(x.Approved) == 0 {
+		return false
+	}
+	for _, n := range x.Approved {
+		if n != "core" && n != "translations" && !maintenance.Component.MatchString(n) {
+			return false
+		}
+	}
+	return true
+}
+func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
+	if a.store == nil {
+		w.WriteHeader(423)
+		return
+	}
+	var raw json.RawMessage
+	var err error
+	switch r.URL.Path {
+	case "/v1/queue":
+		raw, err = a.store.Queue()
+	case "/v1/execution":
+		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		raw, err = a.store.Execution(id)
+	case "/v1/wordfence":
+		if r.Method == "GET" {
+			v, e := a.store.FeedStatus()
+			raw, err = json.RawMessage(v), e
+		} else {
+			var body []byte
+			if r.Method == "PUT" {
+				body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+				defer clear(body)
+				if err != nil || len(body) < 8 {
+					w.WriteHeader(400)
+					return
+				}
+				for _, b := range body {
+					if b < 33 || b > 126 {
+						w.WriteHeader(400)
+						return
+					}
+				}
+			}
+			if err = a.store.SetFeed(body); err == nil {
+				a.feedVersion++
+				a.releases = nil
+				a.feedUntil = time.Time{}
+				w.WriteHeader(204)
+				return
+			}
+		}
+	}
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	json.NewEncoder(w).Encode(raw)
+}
+func (a *api) syncFeed(transport http.RoundTripper) {
+	a.mu.Lock()
+	s := a.store
+	if s == nil {
+		a.mu.Unlock()
+		return
+	}
+	key, err := s.FeedKey()
+	ctx, rev := a.session, a.feedVersion
+	a.mu.Unlock()
+	defer clear(key)
+	if err != nil || len(key) == 0 {
+		return
+	}
+	fixes, err := maintenance.Fetch(ctx, key, transport)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store != s || rev != a.feedVersion {
+		return
+	}
+	result := "ok"
+	if err != nil {
+		result = err.Error()
+		a.releases = nil
+		a.feedUntil = time.Time{}
+	} else {
+		a.releases = fixes
+		a.feedUntil = time.Now().Add(65 * time.Minute)
+	}
+	_ = s.FeedResult(result, len(fixes))
+}
+func (a *api) engineLoop() {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		a.syncFeed(nil)
+		a.workOnce(openSSH, checkHTTPS, backup.Volume{Dir: "/backups", ID: os.Getenv("FLEET_STORAGE_ID"), Reserve: 256 << 20})
+	}
+}
+
+type connection func(context.Context, db.Monitor, []byte) (remoteCommand, func(), error)
+type checkFunc func(context.Context, string, string) error
+type job struct {
+	a         *api
+	s         *db.Store
+	w         db.Work
+	ctx       context.Context
+	remote    remoteCommand
+	health    checkFunc
+	volume    backup.Volume
+	uncertain bool
+}
+
+func (j *job) guard(f func(*db.Store) error) error {
+	j.a.mu.Lock()
+	defer j.a.mu.Unlock()
+	if j.ctx.Err() != nil || j.a.store != j.s || !time.Now().Before(j.a.expires) || !j.s.StillAllowed(j.w) {
+		return errors.New("policy_changed")
+	}
+	return f(j.s)
+}
+func (j *job) event(step, outcome, code string) error {
+	return j.guard(func(s *db.Store) error { return s.Event(j.w, step, outcome, code) })
+}
+func (a *api) workOnce(connect connection, health checkFunc, volume backup.Volume) {
+	a.operations.Lock()
+	defer a.operations.Unlock()
+	a.mu.Lock()
+	s := a.store
+	if s == nil || time.Until(a.expires) < time.Minute || s.Enqueue() != nil {
+		a.mu.Unlock()
+		return
+	}
+	w, key, err := s.Claim()
+	defer clear(key)
+	if err != nil || w.ID == 0 {
+		a.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithDeadline(a.session, minTime(a.expires, time.Now().Add(115*time.Minute)))
+	defer cancel()
+	a.mu.Unlock()
+	j := job{a: a, s: s, w: w, ctx: ctx, volume: volume, health: health}
+	status, code := "failed", "ssh_error"
+	if j.event("connect", "start", "ssh") == nil {
+		command, cleanup, e := connect(ctx, w.Host, key)
+		if e == nil {
+			defer cleanup()
+			j.remote = command
+			status, code = j.execute()
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s != a.store {
+		return
+	}
+	if j.uncertain {
+		status = "unknown"
+	}
+	_ = s.Finish(w, status, code)
+}

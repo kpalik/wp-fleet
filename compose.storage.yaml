@@ -1,0 +1,10 @@
+services:
+  server:
+    environment:
+      FLEET_STORAGE_ID: ${FLEET_STORAGE_ID:?Set FLEET_STORAGE_ID}
+    volumes:
+      - type: bind
+        source: ${FLEET_BACKUP_DIR:?Set FLEET_BACKUP_DIR}
+        target: /backups
+        bind:
+          create_host_path: false
