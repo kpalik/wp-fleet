@@ -87,7 +87,7 @@ case "${1:-setup}" in
     docker run --rm --network none --user 0:0 --entrypoint chown --mount "type=bind,source=$tls,target=/tls" "$image" 10001:10001 /tls/server.key
     docker volume create "$volume" >/dev/null
     touch "$state/ready"
-    echo "Serwer przygotowany. Na komputerze operatora uruchom python3 deploy/fleetctl.py pair ALIAS_SSH"
+    echo "Serwer przygotowany. Na komputerze operatora uruchom client.cmd (Windows) lub sh client.sh (macOS/Linux) z katalogu projektu."
     ;;
   pair)
     read_config

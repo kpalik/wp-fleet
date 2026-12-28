@@ -15,24 +15,24 @@
 - Wynik pozytywny dla smoke.py, go test ./..., go vet ./..., docker compose config -q, budowy obrazu oraz container.py z prawdziwym mTLS na danych syntetycznych. Brak wdrożenia na VPS. Nie wykonano testu odtwarzania kopii ani rotacji klucza.
 - Następne kroki obejmują kopię przed migracją, odtworzenie i parowanie desktopu z kopertą age. Wariant sesji 8 h pozostaje roboczy.
 
-## 2026-12-28 · Mikrus, klucze i strumień
+## 2026-12-28 · Magazyn, klucze i strumień
 
 - Aktualizacja wymagań w [ADR 04–06 i R6](storage.md). Przyjęto zmienną ścieżkę na hoście, SSH dla desktopu z zachowaniem mTLS, tar.gz i klucze per konto z opcją dziedziczenia.
 - Dodano compose.storage.yaml, deploy/, migrację 004, GET /v1/storage, internal/backup i testy. W lokalnym sbx przeszły smoke.py, testy Go, go vet, konfiguracja Compose, budowa obrazu oraz test kontenera z usuwaniem znacznika i restartem. Test SQL obejmuje rotację domyślnego klucza. Test rozmiarów 10/5 GiB używa symulacji.
-- Nie użyto kluczy klientów ani prawdziwego Mikrusa. Kolejny krok obejmuje integrację narzędzi SSH, age i test odtworzenia w odizolowanym środowisku.
+- Nie użyto kluczy klientów ani zewnętrznego VPS. Kolejny krok obejmuje integrację narzędzi SSH, age i test odtworzenia w odizolowanym środowisku.
 
 ## 2026-12-28 · Odtworzenie WordPressa przez SSH
 
 - Dodano lab/ z testowymi obrazami, orkiestracją, wykonawcą Go oraz procedurą odtworzenia. [Raport](test-restore.md) zawiera przebieg, błędy pierwszych prób i instrukcję powtórzenia.
 - Dwa kolejne udane przebiegi przeprowadzone po wycofaniu sieciowych wyjątków. W każdym odtworzono 4131 plików i bazę na innym zestawie kontenerów. Sprawdzono stronę przez HTTP, negatywne przypadki SSH i age oraz regresję Go, SQLite, SQLCipher i mTLS.
-- Statystyki rozmiaru tabel zaniżyły rozmiar zrzutu. Przed pilotażem trzeba poprawić planowanie miejsca, ograniczyć rozpakowywanie oraz powiązać wykonawcę z kolejką i rejestrem backups. Nie używano Mikrusa ani danych klientów.
+- Statystyki rozmiaru tabel zaniżyły rozmiar zrzutu. Przed pilotażem trzeba poprawić planowanie miejsca, ograniczyć rozpakowywanie oraz powiązać wykonawcę z kolejką i rejestrem backups. Nie używano zewnętrznego VPS ani danych klientów.
 
 ## 2026-12-28 · Pilotaż 008
 
 - Na podstawie wzorców dostawców rozdzielono ustawienia hostingu, wersje PHP i plany witryn. Dodano migracje 005–008, panel Tk, instalator, klienta SSH i mTLS, API kluczy, skan cykliczny oraz reguły kwalifikacji poprawek. Szczegóły w [monitoringu](monitoring.md) i [instalacji](instalacja.md).
 - Przeszły testy Go, go vet, SQL, kontener mTLS, generowanie i import kluczy, ponowienie instalatora i panel Tk na Xvfb. Usunięto błąd braku użytkownika UID 10001 w obrazie. Poprawiono sprzątanie izolowanego katalogu instalatora.
 - Laboratorium potwierdziło wykrycie klasycznego WP przez SSH, odczyt danych administratorów i dwóch wersji PHP. Po dodaniu raportu przeniesiono pomiar wzorcowego SQL po inwentaryzacji, ponieważ uruchamianie WordPressa może zmienić pamięć podręczną w bazie. Porównanie całego eksportu jest nadal wymagane. [Wynik](test-restore.md).
-- Wyboru Wordfence v3 dokonano na podstawie oficjalnej dokumentacji. Nie skonfigurowano dostępu. Priorytety są testowane na syntetycznych komunikatach. Następne kroki to wiarygodne źródło poprawek, wykonawca harmonogramów, powiadomienia i test środowiska Bedrock oraz serwera Mikrus.
+- Wyboru Wordfence v3 dokonano na podstawie oficjalnej dokumentacji. Nie skonfigurowano dostępu. Priorytety są testowane na syntetycznych komunikatach. Następne kroki to wiarygodne źródło poprawek, wykonawca harmonogramów, powiadomienia i test środowiska Bedrock oraz zewnętrznego VPS.
 
 ## Plan i warunki zakończenia
 
@@ -53,3 +53,10 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Pierwsza próba instalacji wersji przypiętej przez WP-CLI zatrzymała się na braku usługi katalogowej w izolacji. Stan unknown powstrzymał dalszą pracę. W laboratorium dodano lokalną odpowiedź katalogu i ponowiono próbę z sukcesem.
 - Kolejne etapy obejmują próbę z autoryzowanym dostępem do Wordfence, odzyskiwanie z kopii kolejki, ręczne rozstrzyganie stanu unknown i pomiar opóźnień na wielu kontach.
 - Przygotowano pierwsze publiczne wydanie pilotażowe w repozytorium kpalik/wp-fleet. Test kontenera potwierdził przez mTLS zapis, odczyt statusu i usunięcie syntetycznego tokenu.
+
+## Pilotaż 010
+
+- Uogólniono instrukcję wdrożenia na VPS. Dodano [kontener operatora](klient.md), skrypty dla Windows i systemów Unix, kreator klucza SSH oraz panel przeglądarkowy. Schemat bazy pozostaje w wersji 009.
+- W Docker Sandbox test lab/client_test.py sprawdził interaktywny kreator, prawdziwy SSH, mTLS z API, SQLCipher i drugi start. Testowy host zastępował polecenia bootstrap prostym skryptem. Rzeczywisty instalator przeszedł oddzielną próbę lab/install_test.py.
+- Test lab/browser_test.py na Chromium w izolowanej sieci sprawdził blokadę obcego Origin i złego kodu, sesję, witryny, Bedrock, kolejkę oraz widok Wordfence na danych demonstracyjnych. Nie testowano bezpośrednio pulpitu Windows ani macOS.
+- Próbna kopia katalogów profilu przez Compose i tar została odczytana na drugim, pustym wolumenie. Użyto pliku testowego.

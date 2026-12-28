@@ -43,7 +43,7 @@ sbx exec wp-fleet-dev docker compose config -q
 sbx exec wp-fleet-dev python3 -I -B db/tests/container.py
 ```
 
-Dla nowej VM z katalogu projektu wykonać `sbx create --name wp-fleet-dev --static-mcp none --skills off shell .` przy globalnym deny-all. Do pobrania obrazu i pakietów użyto wyjątków lokalnych dla auth.docker.io, registry-1.docker.io, production.cloudfront.docker.com, production.cloudflare.docker.com oraz dl-cdn.alpinelinux.org. Usunąć wyjątki po budowie. Polecenia budowy wewnątrz VM to `docker build --target tools -t fleet-tools .` oraz `docker build -t wp-fleet:test .`. Docker działa wewnątrz microVM. Test tworzy tylko tymczasowy wolumen i kontener w tej maszynie. Komunikat SQLite „file is not a database” w teście odmowy odczytu jest oczekiwany.
+Dla nowej VM z katalogu projektu wykonać `sbx create --name wp-fleet-dev --static-mcp none --skills off shell .` przy globalnym deny-all. Do pobrania obrazu i pakietów użyto tymczasowych wyjątków dla rejestru obrazów i repozytorium pakietów. Usunąć wyjątki po budowie. Polecenia budowy wewnątrz VM to `docker build --target tools -t fleet-tools .` oraz `docker build -t wp-fleet:test .`. Docker działa wewnątrz microVM. Test tworzy tylko tymczasowy wolumen i kontener w tej maszynie. Komunikat SQLite „file is not a database” w teście odmowy odczytu jest oczekiwany.
 
 ## Automatyzacja 009
 

@@ -1,4 +1,6 @@
-# Instalacja pilotażu 009
+# Instalacja pilotażu 010
+
+**Jeśli serwer jest już przygotowany, przejdź do [instalacji klienta na Windows, macOS lub Linux](klient.md).**
 
 Na początku użyj własnego testowego hostingu. Zapisanie [planu](automatyzacja.md) może uruchomić zadania w ciągu kilku sekund. Nie wyłączaj obecnych zabezpieczeń ani istniejących backupów.
 
@@ -26,7 +28,11 @@ Etap setup buduje obraz, testuje zapis, przygotowuje TLS i wolumen. Serwer wysta
 
 ## 2. Komputer operatora
 
-Na Windows użyj Ubuntu WSL2 z WSLg. Potrzebne są python3, python3-tk, openssl, openssh-client i Git. Klient pilotażowy ma interfejs Tk. Wails pozostaje wariantem na później. Na komputerze użyj kopii tego samego projektu. W ~/.ssh/config skonfiguruj alias wp-fleet zgodnie z [wzorem](../deploy/ssh-config.example). Wpisz konto wdrożeniowe, host i port podane przez [Mikrusa](https://wiki.mikr.us/logowanie_na_serwery/), a nie domyślny port 22. Zweryfikuj klucz hosta niezależnym kanałem. Klient używa BatchMode. Dla klucza z hasłem odblokuj go lokalnie w ssh-agent. Nie przekazuj agenta na serwer.
+Na Windows uruchom **client.cmd**, na macOS lub Linux **sh client.sh**. Zobacz [kompletną instrukcję klienta kontenerowego](klient.md). Poniższe kroki dotyczą tylko wcześniejszego wariantu Tk.
+
+### Klient Tk
+
+Dla istniejącego profilu Tk na Windows użyj Ubuntu WSL2 z WSLg. Potrzebne są python3, python3-tk, openssl, openssh-client i Git. Klient pilotażowy ma interfejs Tk. Wails pozostaje wariantem na później. Na komputerze użyj kopii tego samego projektu. W ~/.ssh/config skonfiguruj alias wp-fleet zgodnie z [wzorem](../deploy/ssh-config.example). Wpisz konto wdrożeniowe, adres i rzeczywisty port SSH serwera. Zweryfikuj klucz hosta niezależnym kanałem. Klient używa BatchMode. Dla klucza z hasłem odblokuj go lokalnie w ssh-agent. Nie przekazuj agenta na serwer.
 
 ```bash
 ssh wp-fleet true
@@ -44,7 +50,7 @@ Kliknij **Odblokuj**. Po zamknięciu panelu tunel znika, a odblokowanie pozostaj
 
 Domyślnie generuj osobny Ed25519 na konto. W zakładce Dodaj serwer wklej otrzymaną komendę do już zalogowanej powłoki konta hostingowego. Polecenie dopisuje część publiczną z restrict i nie duplikuje istniejącego klucza. Restrict blokuje m.in. przekierowania i PTY, ale nadal pozwala uruchamiać polecenia konta. Jeżeli dostawca zarządza kluczami przez panel, skorzystaj z jego mechanizmu. Nie wklejaj prywatnych kluczy do czatu.
 
-Wspólny obecny klucz można zaimportować raz na komputerze operatora, jeśli masz odpowiadającą część prywatną. Przykład:
+W poprzednim kliencie Tk wspólny klucz można zaimportować raz na komputerze operatora, jeśli masz odpowiadającą część prywatną. Przykład:
 
 ```bash
 python3 deploy/fleetctl.py import wp-fleet --default --key ~/.ssh/hosting
@@ -54,8 +60,8 @@ Następnie wybierz **Użyj domyślnego**. Import zwykłego klucza z hasłem uży
 
 ## 4. Dlaczego SSH
 
-Dla jednego operatora wystarczy już udostępniony port SSH i dozwolone przekierowanie TCP na 127.0.0.1. mTLS pozostaje dodatkowym zabezpieczeniem. [Tailscale](https://tailscale.com/docs/reference/faq/firewall-ports) jest alternatywą, gdy potrzebujesz prywatnej sieci dla kilku urządzeń lub masz kłopot z NAT. [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/concepts/) wykorzystuje połączenia wychodzące. Publiczne proxy HTTPS kończące TLS zmieniałoby granicę zaufania klucza bazy, dlatego taki wariant wymaga osobnego projektu. Nie konfigurowano żadnej z tych usług.
+Dla jednego operatora wystarczy już udostępniony port SSH i dozwolone przekierowanie TCP na 127.0.0.1. mTLS pozostaje dodatkowym zabezpieczeniem.
 
 ## Zakres potwierdzony
 
-Test lab/install_test.py wykonywał Bash i Docker w microVM z systemem Debian. Sprawdził instalację i jej ponowienie, lokalne wywołanie komend parowania zamiast transportu SSH, prawdziwe mTLS, init, unlock, odczyt magazynu, import klucza i lock. Nie wykonano instalacji na prawdziwym Ubuntu VPS, próby przez adres Mikrusa ani odtworzenia utraconego urządzenia. Panel był testowany w Xvfb z atrapą API. Test WordPress używał osobnego SSH w sieci wewnętrznej.
+Test lab/install_test.py wykonywał Bash i Docker w microVM z systemem Debian. Sprawdził instalację i jej ponowienie, lokalne wywołanie komend parowania zamiast transportu SSH, prawdziwe mTLS, init, unlock, odczyt magazynu, import klucza i lock. W laboratorium nie sprawdzono instalacji na zewnętrznym VPS ani odtworzenia utraconego urządzenia. Starszy panel Tk był testowany w Xvfb z atrapą API. Testy klienta kontenerowego opisuje [dziennik](dziennik.md). Test WordPress używał osobnego SSH w sieci wewnętrznej.

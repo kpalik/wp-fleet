@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 010 wymaga lokalnego klienta dla Windows, macOS i Linuksa, parowania przez SSH bez montowania katalogu użytkownika oraz zachowania profilu między uruchomieniami. [Instrukcja klienta](klient.md) opisuje obsługiwany wariant.
+
 Zakres wdrożony w 009 opisuje [automatyzacja](automatyzacja.md). Poniższe wymagania docelowe obejmują też funkcje planowane.
 
 R1–R5 opisują docelowe kryteria. Częściową realizację opisuje [monitoring](monitoring.md). Po starcie serwer wymaga zaufanego certyfikatu, jednorazowego wyzwania oraz klucza bazy, zanim zwróci liczbę witryn. Restart, ręczna blokada i upływ terminu odbierają dostęp. [Zakres testów](backend.md).

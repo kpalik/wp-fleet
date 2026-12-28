@@ -1,16 +1,22 @@
 # WP Fleet
 
-Pilotaż 009 dla własnych witryn testowych. Go i SQLCipher w Dockerze, panel Tk w WSL, mTLS przez SSH. Zapisany plan może uruchomić rzeczywistą zmianę na serwerze. Przed włączeniem przeczytaj [zasady automatyzacji](docs/automatyzacja.md).
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 010 jest przeznaczony do prób na własnych witrynach testowych.
 
-[Witryny](preview/sites.png) · [Kolejka](preview/queue.png) · [Wordfence](preview/wordfence.png) · [Demo z danymi fikcyjnymi](deploy/demo.py)
+## Szybki start
 
-## Od czego zacząć
+1. **Na VPS** zainstaluj serwer [według instrukcji](docs/instalacja.md). Jeżeli masz już przygotowany serwer 009, pomiń ten krok.
+2. **Na komputerze** uruchom Docker z Compose. Pobierz i rozpakuj [ZIP](https://github.com/kpalik/wp-fleet/archive/refs/heads/main.zip). Na Windows kliknij **client.cmd**, na macOS lub Linuksie uruchom `sh client.sh`. [Kreator krok po kroku](docs/klient.md) prowadzi przez parowanie i zabezpieczenie profilu.
+3. Po starcie otwórz panel pod adresem `http://127.0.0.1:18765`. Wklej kod z terminala i odblokuj bazę. Przed włączeniem planu sprawdź [zasady automatyzacji](docs/automatyzacja.md).
+
+![Panel lokalny z przykładowymi witrynami](preview/browser.png)
+
+## Dokumentacja
 
 - [Instalacja na VPS i uruchomienie panelu](docs/instalacja.md)
 - [Praca operatora, monitoring i poprawki bezpieczeństwa](docs/monitoring.md)
 - [Kontrakt API](docs/backend.md)
 
-[Wyniki i instrukcja testu odtwarzania WordPressa](docs/test-restore.md) obejmują SSH, tar.gz, age, import SQL i kontrolę HTTP. [Mikrus i tunel SSH](docs/storage.md) opisuje aktualny model przechowywania.
+[Wyniki i instrukcja testu odtwarzania WordPressa](docs/test-restore.md) obejmują SSH, tar.gz, age, import SQL i kontrolę HTTP. [Magazyn kopii i tunel SSH](docs/storage.md) opisuje aktualny model przechowywania.
 
 1. [Architektura i dostęp do danych](docs/architektura.md) wyjaśnia, kiedy serwer może działać autonomicznie.
 2. [Wymagania i przebieg operacji](docs/operacje.md) określają warunki dopuszczenia witryny do aktualizacji.
@@ -20,6 +26,6 @@ Pilotaż 009 dla własnych witryn testowych. Go i SQLCipher w Dockerze, panel Tk
 
 ## Układ repozytorium
 
-Kod API jest w `cmd/server`, obsługa SQLCipher, migracje, raporty i testy w `db/`. Dockerfile i compose.yaml leżą w katalogu głównym. Pakiety współdzielone są w `internal/`. Plany obejmują `apps/desktop` dla Wails oraz `api/` dla OpenAPI.
+Kod API jest w `cmd/server`, obsługa SQLCipher, migracje, raporty i testy w `db/`. Dockerfile i compose.yaml leżą w katalogu głównym. Klient kontenerowy to `deploy/client.py` i `deploy/web/`. Pakiety współdzielone są w `internal/`. Plany obejmują `apps/desktop` dla Wails oraz `api/` dla OpenAPI.
 
 Zasady dalszej pracy są w [AGENTS.md](AGENTS.md).

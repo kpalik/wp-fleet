@@ -1,6 +1,6 @@
 # Architektura i decyzje
 
-**Stan pilotażu 009.** [Klient Tk w WSL](instalacja.md) poprzedza Wails. W pilotażu klucz bazy chroni lokalna koperta RSA-OAEP i prywatny klucz operatora zabezpieczony hasłem. Certyfikat urządzenia i koperta korzystają z tej samej pary RSA. To uproszczenie pilotażu. Docelowo oddzielić tożsamość mTLS od klucza koperty i przygotować rotację. Klucze SSH są niezależne. Domyślne okno instalatora to tydzień, po restarcie wymagana jest ponowna autoryzacja. Dalsza część dokumentu opisuje architekturę docelową.
+**Stan pilotażu 010.** [Klient kontenerowy](klient.md) udostępnia lokalny panel przeglądarkowy. Wolumen wp-fleet-operator przechowuje profil operatora. API VPS pozostaje dostępne przez SSH i mTLS. W pilotażu klucz bazy chroni lokalna koperta RSA-OAEP i prywatny klucz operatora zabezpieczony hasłem. Certyfikat urządzenia i koperta korzystają z tej samej pary RSA. To uproszczenie pilotażu. Docelowo oddzielić tożsamość mTLS od klucza koperty i przygotować rotację. Klucze SSH są niezależne. Domyślne okno instalatora to tydzień, po restarcie wymagana jest ponowna autoryzacja. Dalsza część dokumentu opisuje architekturę docelową.
 
 ## ADR 01 · Jeden serwis na prywatnym VPS
 
@@ -10,7 +10,7 @@
 | Desktop | [Wails v2](https://v2.wails.io/docs/introduction/), Svelte, TypeScript, WebView2 | Mały interfejs na Windows, wspólne typy Go. Warstwa Go przechowuje klucze i wykonuje żądania. |
 | Dane | [SQLCipher](https://www.zetetic.net/sqlcipher/sqlcipher-api/) z SQLite, sterownik Go przez CGO, migracje SQL osadzone w binarce | Jeden lokalny wolumen, jeden zapisujący proces. Osobny test linkowania biblioteki jest warunkiem wydania. |
 | Dostęp | [golang.org/x/crypto/ssh](https://pkg.go.dev/golang.org/x/crypto/ssh), SFTP, WP-CLI | Bez stałego agenta na hostingu i bez zależności od wtyczki WP. |
-| Kopie | tar.gz, [age](https://github.com/FiloSottile/age), konfigurowalny katalog na VPS | [Mikrus Storage i tunel SSH](storage.md). S3 opcjonalnie jako druga lokalizacja. |
+| Kopie | tar.gz, [age](https://github.com/FiloSottile/age), konfigurowalny katalog na VPS | [Magazyn i tunel SSH](storage.md). S3 opcjonalnie jako druga lokalizacja. |
 | Wdrożenie | Docker Compose, Linux, obraz wieloetapowy z biblioteką SQLCipher | Bez Redis i osobnej usługi bazy. Proces bez roota, read-only rootfs, tmpfs, cap_drop ALL, no-new-privileges, limity CPU i RAM. |
 
 Wariant rezerwowy UI to Tauri 2 z Rust. Wybrałbym go przy istniejącym zespole Rust. Wails pozwala utrzymać jeden język po obu stronach API. W pierwszym etapie należy potwierdzić pakowanie Windows i integrację magazynu kluczy w odizolowanej maszynie Windows. LinuxKit nie pokrywa testu natywnego WebView2.

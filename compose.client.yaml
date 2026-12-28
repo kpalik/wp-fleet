@@ -1,0 +1,21 @@
+name: wp-fleet-client
+services:
+  panel:
+    build:
+      context: ./deploy
+      dockerfile: Client.Dockerfile
+    ports:
+      - "127.0.0.1:18765:18765"
+    volumes:
+      - profile:/home/operator
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    logging:
+      driver: "none"
+volumes:
+  profile:
+    name: wp-fleet-operator

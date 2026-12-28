@@ -1,19 +1,19 @@
 # Magazyn kopii, transport i klucze
 
-## ADR 04 · Mikrus jako pierwszy serwer
+## ADR 04 · Magazyn niezależny od infrastruktury
 
-[Storage Mikrusa](https://wiki.mikr.us/storage/) jest dyskiem sieciowym bez kopii zapewnianych przez operatora. SQLCipher, kontener i jego stan zostają na lokalnym dysku VPS. Archiwa trafiają do osobnego katalogu na Storage. Druga kopia poza Mikrusem jest zalecana. S3 może później służyć do replikacji.
+Baza SQLCipher pozostaje na lokalnym dysku VPS. Archiwa trafiają do konfigurowalnego katalogu na dysku lokalnym lub zamontowanym zasobie. Zalecana jest druga kopia poza serwerem. Poniżej opisano przykład z montowaniem /storage. Przy instalacji skryptem wybierz własny katalog. Skrypt tworzy znacznik automatycznie. Kroki ręczne dotyczą wariantu Compose.
 
 1. Na VPS przed utworzeniem katalogu sprawdzić `mountpoint -q /storage`, `findmnt -T /storage` i `df -h /storage`. Potwierdzić właściwy zasób i limit konta. Przy braku montowania przerwać. Nie tworzyć zastępczego /storage na dysku systemowym.
 2. Na potwierdzonym dysku przygotować osobny prywatny katalog /storage/wp-fleet. UID 10001 procesu musi mieć prawo tworzenia, odczytu, zmiany nazw i usuwania własnych plików. Sprawdzić te operacje na testowym obiekcie. Bez nadawania wszystkim praw zapisu.
 3. Umieścić w tym katalogu zwykły plik .wp-fleet-volume zawierający jedną linię z identyfikatorem magazynu, np. wp-fleet-primary. Plik powstaje ręcznie tylko przy przygotowaniu miejsca. To zabezpieczenie przed pomyłką w montowaniu, nie dowód tożsamości serwera.
 4. Ustawić FLEET_BACKUP_DIR i FLEET_STORAGE_ID według [przykładu](../deploy/storage.env.example). Używać `docker compose --env-file .env -f compose.yaml -f compose.storage.yaml config -q` do walidacji. Przy wdrażaniu stosować oba pliki Compose. Źródło musi istnieć. Domyślne compose.yaml bez rozszerzenia pozostawia magazyn wyłączony.
 5. Po odblokowaniu GET /v1/storage zwraca available_bytes z systemu plików. Odpowiedź 503 oznacza brak konfiguracji, niewłaściwy znacznik lub błąd odczytu. Odpowiedź 200 nie potwierdza praw zapisu ani dostępności limitu konta.
-6. Przy przeprowadzce zatrzymać zapisy, przenieść bazę, dane parowania, kopertę klucza gdy będzie dostępna, kopie wraz ze znacznikiem oraz ustawienia certyfikatów. Porównać sumy przed przełączeniem. Dla tej samej kolekcji zachować identyfikator, podać nowy katalog, odtworzyć kontener i powtórzyć test odczytu i zapisu. Nie uruchamiać init na istniejącej bazie. object_ref ma zawierać tylko względną nazwę obiektu. Pusty nowy magazyn nie przywraca dostępu do starych kopii.
+6. Przy przeprowadzce zatrzymać zapisy, przenieść bazę, dane parowania,  kopie wraz ze znacznikiem oraz ustawienia certyfikatów. Porównać sumy przed przełączeniem. Dla tej samej kolekcji zachować identyfikator, podać nowy katalog, odtworzyć kontener i powtórzyć test odczytu i zapisu. Nie uruchamiać init na istniejącej bazie. object_ref ma zawierać tylko względną nazwę obiektu. Pusty nowy magazyn nie przywraca dostępu do starych kopii.
 
 ## ADR 05 · Dwa kierunki SSH
 
-Klient pilotażowy zestawia [lokalny tunel SSH](https://man.openbsd.org/ssh) do portu 127.0.0.1:8443 na VPS. Uzupełnij [ssh-config](../deploy/ssh-config.example) według [instrukcji instalacji](instalacja.md). Początkowe parowanie wymaga konta wdrożeniowego. Po sparowaniu można ograniczyć dostęp do przekierowania na port API. Bez przekazywania agenta. API nadal sprawdza mTLS i certyfikat urządzenia. Dostęp SSH sam nie odszyfrowuje SQLCipher.
+Klient pilotażowy zestawia [lokalny tunel SSH](https://man.openbsd.org/ssh) do portu 127.0.0.1:8443 na VPS. Klient kontenerowy tworzy konfigurację automatycznie. Dla starszego klienta Tk uzupełnij [ssh-config](../deploy/ssh-config.example) według [instrukcji instalacji](instalacja.md). Początkowe parowanie wymaga konta wdrożeniowego. Po sparowaniu można ograniczyć dostęp do przekierowania na port API. Bez przekazywania agenta. API nadal sprawdza mTLS i certyfikat urządzenia. Dostęp SSH sam nie odszyfrowuje SQLCipher.
 
 W przeciwnym kierunku VPS wybiera jedną tożsamość z widoku host_identity. Konto dziedziczy wskazanie globalne albo używa klucza klienta. Brak lub odrzucenie wybranego klucza kończy próbę. Nie próbować automatycznie pozostałych kluczy. Zmiana klucza wymaga ponownego testu zainteresowanych kont. Klucz serwera SSH używany do weryfikacji jego tożsamości pozostaje osobnym polem. Nie mieszać tych kluczy z kluczem bazy ani odbiorcą age.
 
@@ -40,4 +40,4 @@ Test modelowy 10 GiB danych, 5 GiB wolnego na źródle, rezerwa 1 GiB, oszacowan
 
 ## Stan wdrożenia
 
-Wersja 009 zapisuje wyniki w backups i uruchamia kopie z [kolejki](automatyzacja.md). Pomiaru na Mikrusie jeszcze nie wykonano.
+Wersja 009 zapisuje wyniki w backups i uruchamia kopie z [kolejki](automatyzacja.md).

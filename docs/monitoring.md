@@ -5,12 +5,12 @@
 1. Dodaj hosting, konto, sprawdzony klucz hosta i tożsamość logowania. Użyj podpowiedzi hostingu lub własnych ustawień. Wprowadź absolutne ścieżki bez globów, oddzielone znakiem |. Zamiast ~/domains/*/public_html można zatwierdzić /home/login/domains albo wskazać konkretne katalogi. Używaj tylko własnych, zatwierdzonych katalogów. Skan nie podąża za linkami symbolicznymi. Dla wdrożeń releases wskazuj rzeczywisty katalog.
 2. Bez zgody na WP-CLI skan odczytuje nazwy plików. Po zaznaczeniu zgody uruchamia WP-CLI również w kolejnych znalezionych instalacjach tych katalogów. Konfiguracja PHP i mu-plugins mogą wtedy wykonywać kod. Potwierdź wyłącznie zaufany zakres. Ponowne przesłanie identycznego konta i kluczy pozwala zmienić zakres. Nowy zestaw katalogów zastępuje wcześniejszy.
 3. Po odblokowaniu serwer co 10 sekund wybiera kolejne konto do przeglądu, wyznaczając następny termin za godzinę. Jeden wykonawca, do czterech minut na konto. Opóźnienia są możliwe przy wielu hostach. Odśwież panel, by sprawdzić wynik. Stan ok oznacza ukończony skan, partial niepełne wyniki, error błąd połączenia. Nie oznaczamy witryn jako zaginionych po błędzie częściowym.
-4. Dwuklik pokazuje adresy home i siteurl, nazwę strony, kontakt administracyjny, listę loginów i adresów administratorów oraz wersje komponentów. Źródłem są opcje WordPress i [wp user list](https://developer.wordpress.org/cli/commands/user/list/). Nie zbieramy haseł ani ich skrótów. Przy błędzie zachowujemy ostatnie dostępne dane, więc trzeba uwzględnić czas odczytu i stan serwera.
+4. Przycisk Szczegóły pokazuje adresy home i siteurl, nazwę strony, kontakt administracyjny, listę loginów i adresów administratorów oraz wersje komponentów. Źródłem są opcje WordPress i [wp user list](https://developer.wordpress.org/cli/commands/user/list/). Nie zbieramy haseł ani ich skrótów. Przy błędzie zachowujemy ostatnie dostępne dane, więc trzeba uwzględnić czas odczytu i stan serwera.
 5. Zaznacz witrynę i wybierz **Edytuj plan**. Wstępnie obie opcje są wyłączone. Zmiany wersjonujemy. Zmiana zakresu anuluje przestarzałe automatyczne zadania oczekujące. Przed zapisaniem przeczytaj [zasady wykonania](automatyzacja.md).
 
 ## Profile i wersje PHP
 
-[Katalog](../internal/catalog/defaults.json) zawiera wzorce DHOSTING, PROGRESO, LH, ZENBOX i MYDEVIL z materiałów operatora. Port i polecenie to podpowiedzi, nie gwarancja działania. Podawaj wp, php83 i ścieżkę do PHAR lub dwa pełne adresy plików bez spacji. PHP i WP-CLI muszą działać dla całego konta w tym pilotażu.
+[Katalog](../internal/catalog/defaults.json) zawiera edytowalne wzorce konfiguracji dla zdalnych hostingów WordPress. Port i polecenie to podpowiedzi, nie gwarancja działania. Podawaj wp, php83 i ścieżkę do PHAR lub dwa pełne adresy plików bez spacji. PHP i WP-CLI muszą działać dla całego konta w tym pilotażu.
 
 | Profil | Zakres oprócz bazy |
 |---|---|

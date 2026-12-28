@@ -1,5 +1,4 @@
 """Offline panel preview with synthetic data. Never calls a real service."""
-from panel import show
 from datetime import datetime,timezone
 
 def demo(method,path,*args):
@@ -19,4 +18,5 @@ def demo(method,path,*args):
     raise ValueError("Demo")
 
 if __name__=="__main__":
+    from panel import show
     show(demo,None,None)
