@@ -64,6 +64,7 @@ Kreator nie nadpisuje istniejących danych. Jeśli masz już inny profil na tym 
 |---|---|
 | Docker nie odpowiada | Sprawdź `docker version`, `docker compose version` i `docker context show`. Wymagany jest lokalny silnik z obsługą [compose run](https://docs.docker.com/reference/cli/docker/compose/run/). |
 | Po akceptacji odcisku pojawia się CalledProcessError w kliencie 010 | Pobierz nowego klienta, zachowaj wolumen wp-fleet-operator i podaj faktyczny katalog. Sprawdź, czy konto SSH ma dostęp do install.sh oraz secrets/bootstrap/ready. |
+| NanoCPUs can not be set, etap pair | [Zaktualizuj skrypt na VPS i wznów z tym samym profilem](instalacja.md#przerwane-parowanie-i-błąd-nanocpus). |
 | Permission denied (publickey) | Zweryfikuj konto, port, uprawnienia ~/.ssh i obecność klucza w authorized_keys. Po ponownym uruchomieniu kreator pokaże tę samą komendę. |
 | administratively prohibited | Konto musi mieć prawo do lokalnego przekierowania TCP do 127.0.0.1 na porcie API. Sprawdź AllowTcpForwarding i PermitOpen w konfiguracji SSH oraz ograniczenia przypisane do klucza. |
 | Adres zajęty | Zakończ poprzedni panel. Używaj dokładnie 127.0.0.1:18765. Nie publikuj portu na wszystkich interfejsach. |

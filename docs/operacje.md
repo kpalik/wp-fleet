@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 011.1 wymaga obsługi VPS bez limitów CFS oraz wznowienia przerwanego parowania wyłącznie dla tego samego certyfikatu przed utworzeniem kontenera i bazy. [Procedura](instalacja.md#przerwane-parowanie-i-błąd-nanocpus).
+
 Wersja 011 dodaje ręcznie wybierany katalog VPS, przekazanie parametrów po instalacji, szyfrowany eksport zmienionego profilu i odtwarzanie na pustym urządzeniu. Błędne hasło lub naruszona kopia muszą zatrzymać odtworzenie bez nadpisywania danych.
 
 Wersja 010 wymaga lokalnego klienta dla Windows, macOS i Linuksa, parowania przez SSH bez montowania katalogu użytkownika oraz zachowania profilu między uruchomieniami. [Instrukcja klienta](klient.md) opisuje obsługiwany wariant.

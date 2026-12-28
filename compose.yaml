@@ -14,7 +14,7 @@ services:
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m
     mem_limit: 512m
-    cpus: 1.0
+    cpus: ${FLEET_CPUS:-1.0}
     ulimits:
       core: 0
     restart: unless-stopped

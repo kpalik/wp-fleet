@@ -66,3 +66,8 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Oddzielono logowanie SSH od walidacji ścieżki instalacji. Dla parowania, public i init klient wybiera katalog operatora. Instalator podaje linię WPF1 z podpowiedziami. W razie NAT użytkownik poprawia widoczny z zewnątrz adres i port.
 - Dodano [szyfrowane kopie profilu i odtwarzanie na nowym urządzeniu](klient.md). Gniazdo agenta SSH przeniesiono do tymczasowego systemu plików, by agent nie zapisywał danych w pustym profilu. Schemat SQL pozostaje 009.
 - W Docker Sandbox wykonano test kreatora z błędną i poprawną ścieżką, danymi WPF1, korektą hosta i portu, mTLS i drugim logowaniem. Na osobnym wolumenie sprawdzono odrzucenie niewłaściwego hasła oraz zmienionego szyfrogramu, potem przywrócono profil z zachowaniem tożsamości SSH i połączono się z API. Oddzielny test instalatora sprawdził generowanie parametrów z SSH_CONNECTION i bez tej zmiennej. Przeszedł też test Chromium. Użyto wyłącznie danych testowych. Nie wykonano testu na fizycznym drugim komputerze ani na serwerze użytkownika.
+
+## Poprawka 011.1
+
+- Po zgłoszeniu błędu 125 podczas pair uzależniono limit CPU od obsługi CFS i umożliwiono [wznowienie z pierwotnym certyfikatem](instalacja.md#przerwane-parowanie-i-błąd-nanocpus). Obraz API, klient i schemat bazy bez zmian.
+- W Docker Sandbox lab/install_test.py przeszedł dla TEST_CFS=yes, no oraz reject. Odpowiedź o braku CFS i błąd NanoCPUs zasymulowano przez lokalny wrapper CLI. Kontenery, limity sprawdzone przez inspect, SQLCipher i mTLS były rzeczywiste. Potwierdzono odmowę przy innym certyfikacie, istniejącym kontenerze lub bazie oraz brak ponowienia przy niezwiązanym błędzie 125. Nie zmieniano konfiguracji zewnętrznego VPS.

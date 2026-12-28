@@ -48,7 +48,47 @@ with tempfile.TemporaryDirectory() as work:
         assert connection_info(line)[1] > 0
         print("PASS installer handoff")
         local("local","setup")
+        # Reproduce an interrupted pair before Docker creates the container.
+        real=shutil.which("docker")
+        wrapper=base/"docker"
+        wrapper.write_text("""#!/bin/sh
+if [ "$1" = info ] && [ "$2" = --format ]; then
+    case "$LAB_CFS" in
+      no) echo 'false false'; exit 0 ;;
+      reject|other) echo 'true true'; exit 0 ;;
+    esac
+fi
+if [ "$1" = run ] && [ "$2" = -d ]; then
+    case " $* " in
+      *" --cpus "*)
+        case "$LAB_CFS" in
+          other) echo 'synthetic unrelated failure' >&2; exit 125 ;;
+          reject|no) echo 'docker: Error response from daemon: NanoCPUs can not be set, as your kernel does not support CPU CFS scheduler or the cgroup is not mounted' >&2; exit 125 ;;
+        esac ;;
+    esac
+fi
+exec "$LAB_DOCKER" "$@"
+""")
+        wrapper.chmod(0o700)
+        os.environ.update(PATH=str(base)+":"+os.environ["PATH"],LAB_DOCKER=real,LAB_CFS="other")
+        try:
+            pilot.pair("local",profile,password)
+            raise AssertionError("unrelated failure ignored")
+        except sp.CalledProcessError as err:
+            assert err.returncode==125
+        assert not (profile/"initialized").exists()
+        saved=(profile/"device.crt").read_bytes()
+        assert (repo/"secrets/bootstrap/tls/device.crt").read_bytes()==saved
+        try:
+            pilot.pair("local",base/"different-device",password)
+            raise AssertionError("different certificate accepted")
+        except sp.CalledProcessError:
+            assert (repo/"secrets/bootstrap/tls/device.crt").read_bytes()==saved
+        os.environ["LAB_CFS"]=os.environ.get("TEST_CFS","reject")
         pilot.pair("local",profile,password)
+        limits=docker("inspect","--format","{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}}",name).strip()
+        assert limits== (b"1000000000 536870912" if os.environ["LAB_CFS"]=="yes" else b"0 536870912"),limits
+        print("PASS CFS",os.environ["LAB_CFS"],"resume with original certificate, reject different identity, keep memory limit")
         call=pilot.request(18453,profile,password)
         assert call("GET","session")["locked"]
         call("POST","unlock",pilot.decrypt(profile,password),call("POST","challenge")["challenge"])
@@ -62,6 +102,16 @@ with tempfile.TemporaryDirectory() as work:
         assert (base/"testkey.pub").read_text().startswith(result["public_key"])
         call("POST","lock")
         assert call("GET","session")["locked"]
+        def denied():
+            try:
+                local("local","pair",saved)
+                raise AssertionError("existing deployment accepted")
+            except sp.CalledProcessError:
+                pass
+        denied()
+        docker("rm","-f",name)
+        denied()
+        print("PASS refusal with existing container or database")
         print("PASS installer, rerun, pair, encrypted key, init, unlock, storage, hosting, profiles, key import, lock")
     finally:
         if (base/"storage").exists():

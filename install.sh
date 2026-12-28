@@ -29,15 +29,35 @@ read_config(){
   [[ "$seen" == "$id" ]] || fail "Brak właściwego magazynu."
 }
 
-start(){
-  [[ -f "$tls/device.crt" ]] || fail "Brak sparowanego urządzenia."
+launch_server(){
   docker run -d --name "$name" --restart unless-stopped --read-only --cap-drop ALL \
     --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=32m \
-    --ulimit core=0 --memory 512m --cpus 1 -p "127.0.0.1:$port:8443" \
+    --ulimit core=0 --memory 512m "$@" -p "127.0.0.1:$port:8443" \
     --mount "type=volume,source=$volume,target=/data" \
     --mount "type=bind,source=$tls,target=/tls,readonly" \
     --mount "type=bind,source=$storage,target=/backups" \
     -e "FLEET_STORAGE_ID=$id" -e "FLEET_SESSION_HOURS=$hours" "$image" >/dev/null
+}
+
+start(){
+  [[ -f "$tls/device.crt" ]] || fail "Brak sparowanego urządzenia."
+  docker volume inspect "$volume" >/dev/null || fail "Brak wolumenu danych."
+  local support error status
+  support=$(docker info --format '{{.CPUCfsQuota}} {{.CPUCfsPeriod}}' 2>/dev/null || true)
+  if [[ "$support" != *false* ]]; then
+    if error=$(launch_server --cpus 1 2>&1); then
+      [[ -z "$error" ]] || echo "$error" >&2
+      return 0
+    else
+      status=$?
+    fi
+    if [[ $status != 125 || "$error" != *"NanoCPUs can not be set"* ]] || docker container inspect "$name" >/dev/null 2>&1; then
+      echo "$error" >&2
+      return "$status"
+    fi
+  fi
+  echo "Docker nie obsługuje limitu CPU CFS. Uruchamiam bez --cpus, z limitem pamięci 512 MiB." >&2
+  launch_server
 }
 
 client_info(){
@@ -134,12 +154,27 @@ case "${1:-setup}" in
     ;;
   pair)
     read_config
-    [[ ! -e "$tls/device.crt" ]] || fail "Urządzenie już sparowane."
-    openssl x509 -out "$state/device.new" -outform PEM
-    openssl verify -purpose sslclient -trusted "$state/device.new" "$state/device.new" >/dev/null
-    cp "$state/device.new" "$tls/ca.crt"
-    mv "$state/device.new" "$tls/device.crt"
-    chmod 644 "$tls/ca.crt" "$tls/device.crt"
+    exec 9>"$state/pair.lock"
+    flock -n 9 || fail "Parowanie już trwa."
+    incoming=$(mktemp "$state/device.XXXXXXXX")
+    trap 'rm -f -- "$incoming"' EXIT
+    openssl x509 -out "$incoming" -outform PEM
+    openssl verify -purpose sslclient -trusted "$incoming" "$incoming" >/dev/null
+    if [[ -e "$tls/device.crt" ]]; then
+      cmp -s "$incoming" "$tls/device.crt" && cmp -s "$incoming" "$tls/ca.crt" || fail "Inny certyfikat. Wróć do pierwotnego profilu operatora."
+      if docker container inspect "$name" >/dev/null 2>&1; then
+        fail "Kontener już istnieje. Nie zmieniono istniejącej instalacji."
+      fi
+      docker volume inspect "$volume" >/dev/null || fail "Brak pierwotnego wolumenu danych."
+      docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh \
+        --mount "type=volume,source=$volume,target=/data,readonly" "$image" \
+        -ec 'test ! -e /data/fleet.db' || fail "Baza już istnieje lub nie można sprawdzić wolumenu. Przerwano."
+      echo "Wznawiam przerwane parowanie z tym samym certyfikatem." >&2
+    else
+      cp "$incoming" "$tls/ca.crt"
+      mv "$incoming" "$tls/device.crt"
+      chmod 644 "$tls/ca.crt" "$tls/device.crt"
+    fi
     start
     ;;
   public)

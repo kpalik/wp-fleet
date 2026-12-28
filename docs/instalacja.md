@@ -1,4 +1,4 @@
-# Instalacja pilotażu 011
+# Instalacja pilotażu 011.1
 
 **Jeśli serwer jest już przygotowany, przejdź do [instalacji klienta na Windows, macOS lub Linux](klient.md).**
 
@@ -6,7 +6,7 @@ Na początku użyj własnego testowego hostingu. Zapisanie [planu](automatyzacja
 
 ## 1. Ubuntu na VPS
 
-Wymagane są Bash, Git, OpenSSL, mountpoint, realpath, lokalny Docker Engine z BuildKit oraz dostęp do niego dla użytkownika wdrażającego. Dostęp do Dockera daje bardzo szerokie uprawnienia. Użyj dedykowanego zaufanego konta. Instalator korzysta z docker run i nie wymaga Compose. Z katalogu domowego konta wdrożeniowego wykonaj poniższe polecenia.
+Wymagane są Bash, Git, OpenSSL, mountpoint, flock, cmp, mktemp, realpath, lokalny Docker Engine z BuildKit oraz dostęp do niego dla użytkownika wdrażającego. Dostęp do Dockera daje bardzo szerokie uprawnienia. Użyj dedykowanego zaufanego konta. Instalator korzysta z docker run i nie wymaga Compose. Z katalogu domowego konta wdrożeniowego wykonaj poniższe polecenia.
 
 ```bash
 git clone https://github.com/kpalik/wp-fleet.git wp-fleet
@@ -25,6 +25,14 @@ Przy instalacji offline użyj lokalnego pakietu Git zamiast URL w poleceniu clon
 Wymagane są prawa tworzenia katalogu oraz ustawienia UID 10001 przez Dockera. Jeśli zamontowany dysk tego nie obsługuje, instalator zgłosi błąd. Nie nadawaj praw 777. Gdy /storage nie jest zamontowany, procedura się zatrzyma. Sprawdź również `findmnt -T /storage`. Na świeżym VPS bez dodatkowego dysku wskaż inną ścieżkę. Używaj wolnego portu. Obraz buduje się na VPS i wymaga pobrania pakietów. Przy bardzo małej pamięci budowa Go może wymagać innej maszyny.
 
 Etap setup buduje obraz, testuje zapis, przygotowuje TLS i wolumen. Serwer wystartuje dopiero podczas parowania. Powtórzenie setup nie aktualizuje obrazu i nie usuwa danych.
+
+### Przerwane parowanie i błąd NanoCPUs
+
+Jeśli klient zgłosił błąd 125 na etapie pair z tekstem `NanoCPUs can not be set`, wejdź na VPS do katalogu użytego przy instalacji i wykonaj `git pull --ff-only origin main`. Poprawka 011.1 jest w skrypcie instalatora. Nie wymaga ponownego setup ani przebudowy obrazu.
+
+Uruchom ponownie dotychczasowy klient 011 z tym samym wolumenem wp-fleet-operator. Zachowaj klucz SSH, wpisz dotychczasowy katalog i to samo hasło profilu bazy, nawet gdy kreator pyta o nowe. Wznowienie wymaga zgodności obu zapisanych certyfikatów z certyfikatem klienta, pierwotnego wolumenu i braku kontenera oraz pliku bazy. Gdy sprawdzenie się nie powiedzie, zachowaj dane do diagnostyki.
+
+Skrypt sprawdza obsługę [limitu CPU](https://docs.docker.com/engine/containers/resource_constraints/) w Dockerze. Na obsługiwanych systemach żąda limitu jednego CPU. Przy braku CFS pomija ten limit i wypisuje ostrzeżenie. Pozostawia żądanie limitu pamięci 512 MiB i dotychczasowe zabezpieczenia kontenera. Jeżeli używasz ręcznego wariantu Compose bez CFS, ustaw FLEET_CPUS=0. Ustawienie dotyczy serwera.
 
 ### Przekazanie ustawień do klienta
 

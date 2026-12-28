@@ -11,7 +11,7 @@
 | Dane | [SQLCipher](https://www.zetetic.net/sqlcipher/sqlcipher-api/) z SQLite, sterownik Go przez CGO, migracje SQL osadzone w binarce | Jeden lokalny wolumen, jeden zapisujący proces. Osobny test linkowania biblioteki jest warunkiem wydania. |
 | Dostęp | [golang.org/x/crypto/ssh](https://pkg.go.dev/golang.org/x/crypto/ssh), SFTP, WP-CLI | Bez stałego agenta na hostingu i bez zależności od wtyczki WP. |
 | Kopie | tar.gz, [age](https://github.com/FiloSottile/age), konfigurowalny katalog na VPS | [Magazyn i tunel SSH](storage.md). S3 opcjonalnie jako druga lokalizacja. |
-| Wdrożenie | Docker Compose, Linux, obraz wieloetapowy z biblioteką SQLCipher | Bez Redis i osobnej usługi bazy. Proces bez roota, read-only rootfs, tmpfs, cap_drop ALL, no-new-privileges, limity CPU i RAM. |
+| Wdrożenie | Docker Compose, Linux, obraz wieloetapowy z biblioteką SQLCipher | Bez Redis i osobnej usługi bazy. Proces bez roota, read-only rootfs, tmpfs, cap_drop ALL, no-new-privileges, limit RAM i limit CPU przy obsłudze CFS. |
 
 Wariant rezerwowy UI to Tauri 2 z Rust. Wybrałbym go przy istniejącym zespole Rust. Wails pozwala utrzymać jeden język po obu stronach API. W pierwszym etapie należy potwierdzić pakowanie Windows i integrację magazynu kluczy w odizolowanej maszynie Windows. LinuxKit nie pokrywa testu natywnego WebView2.
 
