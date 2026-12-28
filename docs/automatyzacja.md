@@ -1,11 +1,11 @@
-# Automatyzacja 013
+# Automatyzacja 014
 
 Pracuj na odizolowanej kopii witryny. Migracja 009 wyłączyła starsze plany. Migracja 010 zachowuje ustawienia wersji 009. Zapis aktywnego planu może natychmiast zlecić pracę.
 
 1. Sparuj panel według [instrukcji instalacji](instalacja.md). Odblokuj bazę na czas nadzoru. Zamknięcie sesji serwera lub restart wymaga ponownego odblokowania. Bez niego harmonogram stoi.
 2. Dodaj hosting, potwierdź jego klucz SSH i włącz metadane. Kolejka wymaga kompletnego odczytu z ostatnich dwóch godzin. Sprawdź katalog, właściciela, listę wtyczek i pochodzenie pakietów przed zgodą.
-3. Na zaufanym urządzeniu wygeneruj oddzielną parę poleceniem `age-keygen -o fleet-restore.key`. Zabezpiecz plik poza VPS i zachowaj drugą kopię. Do panelu wklej tylko publiczny ciąg age1… Wykonaj próbę odszyfrowania przed poleganiem na kopiach. Serwer sprawdza zapis szyfrogramu, nie posiada prywatnego klucza odtwarzania.
-4. W zakładce **Wordfence** wklej klucz [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) i wybierz **Zapisz klucz**. Sprawdź wynik po odświeżeniu. Klucz jest w SQLCipher. Serwer pobiera wspólny zbiór przez HTTPS co godzinę, bez adresów witryn. Błąd pobrania unieważnia indeks, kolejna próba po godzinie. Dostęp i opóźnienie zależą od licencji.
+3. W **Witryny → Plan i operacje** wybierz **Wygeneruj domyślny klucz age** i zabezpiecz [kopię profilu](klient.md#domyślny-klucz-age). Możesz również podać publiczny klucz zewnętrzny. W tym przypadku samodzielnie zabezpiecz odpowiadający mu klucz prywatny.
+4. Opcjonalnie w zakładce **Wordfence** wklej klucz [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) i wybierz **Zapisz klucz**. Serwer od 014 zapisze token w SQLCipher. Tylko **Pobierz dane Wordfence teraz** i potwierdzenie uruchamiają zapytanie. Po przekroczeniu limitu poczekaj na jego odnowienie. Brak automatycznych ponowień. Licznik obejmuje cały indeks par komponent–wersja z poprawkami. Po sukcesie indeks jest dostępny przez 65 minut, najpóźniej do blokady bazy lub restartu. Bez świeżego indeksu automatyczne poprawki wymagające Wordfence są zablokowane. Nocny tryb zwykłych wydań, aktualizacje ręczne i kopie pozostają niezależne.
 5. W **Witryny → Plan i operacje** wybierz [profil](monitoring.md) i okres 24 lub 48 godzin. Bedrock dopuszcza tylko kopie. Klasyczny WP może mieć osobno aktywne aktualizacje. Wskaż końcowy URL HTTPS, stały fragment treści i wybrane komponenty, np. `plugin:akismet`, `theme:twentytwentyfive`, `core`. Opcja `translations` uruchamia aktualizacje tłumaczeń rdzenia, wszystkich wtyczek i motywów po zmianach kodu.
 6. Sprawdź **Kolejkę**. W razie statusu unknown wstrzymaj plan, zweryfikuj stan hosta i porównaj wersje z kopią. Wymagane jest ręczne rozstrzygnięcie poza panelem. Nie ma automatycznego rollbacku.
 

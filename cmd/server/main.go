@@ -28,24 +28,27 @@ import (
 const database = "/data/fleet.db"
 
 type api struct {
-	operations  sync.Mutex
-	releases    maintenance.Releases
-	feedUntil   time.Time
-	feedVersion int
-	session     context.Context
-	cancel      context.CancelFunc
-	mu          sync.Mutex
-	path        string
-	pin         [32]byte
-	store       *db.Store
-	challenge   string
-	deadline    time.Time
-	expires     time.Time
-	timer       *time.Timer
-	ttl         time.Duration
+	operations    sync.Mutex
+	releases      maintenance.Releases
+	feedUntil     time.Time
+	feedVersion   int
+	feedCancel    context.CancelFunc
+	feedTransport http.RoundTripper
+	session       context.Context
+	cancel        context.CancelFunc
+	mu            sync.Mutex
+	path          string
+	pin           [32]byte
+	store         *db.Store
+	challenge     string
+	deadline      time.Time
+	expires       time.Time
+	timer         *time.Timer
+	ttl           time.Duration
 }
 
 func (a *api) lock() {
+	a.cancelFeed()
 	a.releases = nil
 	a.feedUntil = time.Time{}
 	if a.cancel != nil {
@@ -78,7 +81,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out := json.NewEncoder(w)
 	switch r.Method + " " + r.URL.Path {
-	case "GET /v1/history", "POST /v1/manual", "GET /v1/queue", "GET /v1/execution", "GET /v1/wordfence", "PUT /v1/wordfence", "DELETE /v1/wordfence":
+	case "POST /v1/wordfence/sync", "GET /v1/history", "POST /v1/manual", "GET /v1/queue", "GET /v1/execution", "GET /v1/wordfence", "PUT /v1/wordfence", "DELETE /v1/wordfence":
 		a.engineAPI(w, r)
 	case "GET /v1/hosts", "POST /v1/hosts", "GET /v1/details":
 		a.monitors(w, r)

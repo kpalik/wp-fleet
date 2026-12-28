@@ -15,9 +15,30 @@ from client import HTTPServer,handler,HOST
 from demo import demo
 
 manual=[]
+feed=dict(manual_only=True,running=False)
+sync=[]
+local={}
+def age(action):
+    if action=="age-create":
+        local.update(recipient="age1"+"x"*58,snapshot="demo.wpfleet")
+    return local
 locked=True
 def mock(method,path,*args):
     global locked
+    if path=="wordfence":
+        if method=="PUT":feed.update(result="pending")
+        return feed
+    if path=="wordfence/sync":
+        sync.append(1)
+        feed.update(result="http_429")
+        return {}
+    if path=="sites":
+        rows=demo(method,path,*args)
+        for i,row in enumerate(rows):
+            now=int(time.time())
+            row.update(last_seen=now,state="active",host_state="verified")
+            row["runtime"].update(components=[dict(type="plugin",slug="fixture",version="1.0",available="1.1" if i%2==0 else None)],checked=dict(core=now,plugins=now,themes=now))
+        return rows
     if path=="session" and locked:return {"locked":True}
     if path=="challenge":return {"challenge":"example"}
     if path in ("lock","unlock"):
@@ -47,7 +68,7 @@ def drafts(action,body):
     if action=='save-draft':saved[item['id']]=item
     else:saved.pop(item['id'],None)
     return {}
-server=HTTPServer(("127.0.0.1",18765),handler(mock,lambda:b"test","sample",update,drafts))
+server=HTTPServer(("127.0.0.1",18765),handler(mock,lambda:b"test","sample",update,drafts,age))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 for origin,code in [("https://example.invalid","sample"),("http://"+HOST,"wrong")]:
     c=http.client.HTTPConnection(HOST)
@@ -78,19 +99,35 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         click("#unlock")
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#sites tr:nth-child(2) td:nth-child(7) button")
+        assert "plugin:fixture  1.0  →  1.1" in js("return document.body.innerText")
+        click("[data-tab=wordfence]")
+        js("field('token','token').value='fixture-only'")
+        click("#saveToken")
+        assert not sync and "Klucz zapisany" in js("return document.body.innerText")
+        click("#syncFeed")
+        assert len(sync)==1 and "429" in js("return document.body.innerText")
+        feed.update(result="ok",checked=123456,count=50)
+        click("#refresh")
+        assert len(sync)==1 and "Połączenie udane" in js("return document.body.innerText")
+        print("PASS available updates and manual feed with explicit confirmation, 429 and success")
         click("[data-tab=history]")
         assert "scan.example" in js("return document.body.innerText")
         click("#older")
         assert js("return document.querySelectorAll('#history tr').length")==102
         for action in ["backup","update"]:
             click("[data-tab=sites]")
-            click("#sites tr:nth-child(2) button:last-child")
-            js("field('policy','recipient').value='age1'+'x'.repeat(58);field('policy','health').value='https://demo.example';field('policy','marker').value='test';field('policy','approved').value='core'")
+            click("#sites tr:nth-child(2) td:last-child button:last-child")
+            if action=="backup":
+                click("#ageCreate")
+            assert "demo.wpfleet" in js("return document.body.innerText")
+            assert js("return field('policy','recipient').value")==local["recipient"]
+            js("field('policy','health').value='https://demo.example';field('policy','marker').value='test';field('policy','approved').value='core'")
             click("#"+action+"Now")
             assert manual[-1]["action"]==action and "#25" in js("return document.body.innerText")
         print("PASS history pagination, backup and update")
         click("[data-tab=sites]")
-        click("#sites tr:nth-child(3) button:last-child")
+        click("#sites tr:nth-child(3) td:last-child button:last-child")
         assert js("return document.querySelector('[name=update]').disabled && document.querySelector('#updateNow').hidden")
         js("field('policy','marker').value='partial plan'")
         click("#savePolicy")

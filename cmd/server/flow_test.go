@@ -54,8 +54,15 @@ func TestQueueWordPress(t *testing.T) {
 		return w.Body.Bytes()
 	}
 	call("PUT", "wordfence", []byte("synthetic-only"))
-	a.syncFeed(fixtureTransport{})
-	if bytes.Contains(call("GET", "wordfence", nil), []byte("synthetic-only")) || len(a.releases) != 1 {
+	a.feedTransport = fixtureTransport{}
+	call("POST", "wordfence/sync", nil)
+	for range 200 {
+		if !bytes.Contains(call("GET", "wordfence", nil), []byte(`"running":true`)) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if bytes.Contains(call("GET", "wordfence", nil), []byte("synthetic-only")) || !bytes.Contains(call("GET", "wordfence", nil), []byte(`"count":1`)) {
 		t.Fatal("feed")
 	}
 	sitesRaw, e := os.ReadFile("/tmp/lab-inventory.json")

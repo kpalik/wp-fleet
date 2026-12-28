@@ -17,3 +17,4 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 .draftBar{position:sticky;top:0;background:#f3f6fa;padding:12px;border-radius:8px}.draftBar button{background:#365067;padding:7px 12px}.draftBar output{font-size:13px;font-weight:500}
 #rootsHelp{font-size:14px;color:#365067;background:#eff4f8;border-radius:8px;padding:12px 16px}#rootsHelp summary{margin-top:8px}
 #manual{background:#eff4f8;border-radius:10px;padding:12px 20px;margin-top:20px}#manual h2{margin:0}#history td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:190px}#older{margin-top:16px}
+#ageBox,#available,#feed{white-space:pre-wrap;padding:14px;background:#eff4f8;border-radius:10px;font:14px/1.6 system-ui,sans-serif}#ageState{font-weight:400}#feed{font-size:16px;font-weight:600}#sites td,#sites th{padding:10px 7px}

@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 014 wymaga lokalnej generacji domyślnej pary age, szyfrowanej kopii klucza i odtwarzania na drugim urządzeniu. Zachowujemy odbiorców istniejących planów. Lista witryn pokazuje aktualizacje zgłaszane przez WordPress. Dostęp do Wordfence wymaga jawnego potwierdzenia każdego pobrania. Status zapisu tokenu i wynik pobrania mają być rozróżnialne, w tym po HTTP 429.
+
 Wersja 013 wymaga historii zdarzeń również bez planu, ręcznej kopii oraz ręcznej aktualizacji wybranych komponentów z kontrolą strony i pełną kopią przed zmianą. Zlecenia nie aktywują automatyki. Windows sprawdza wydanie przy starcie i wymaga zgody przed instalacją. [Zasady działania](automatyzacja.md).
 
 Wersja 012 wymaga zapamiętania katalogu VPS, świadomej akceptacji klucza przy pierwszym połączeniu, zachowania niepełnych formularzy jako nieaktywnych szkiców oraz [wdrażania WP Fleet z panelu](aktualizacja-serwera.md). Dane uwierzytelniające nie podlegają automatycznemu zapisowi szkiców.

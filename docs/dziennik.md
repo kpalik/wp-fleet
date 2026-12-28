@@ -83,3 +83,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Dodano historię, zlecenia jednorazowe, migrację 010 i pomoc dotyczącą ścieżek. Klient Windows sprawdza dostępność wydań za zgodą operatora na instalację.
 - Docker Sandbox obejmował testy Go, SQLite, SQLCipher, SSH, mTLS, Chromium, Compose oraz symulację aktualizacji klienta z odmową, błędem integralności, brakiem sieci i naprawą uszkodzonej wersji. Sam skrypt CMD wymaga próby na Windows.
 - W izolowanym WordPressie sprawdzono wykonanie automatyczne z atrapą Wordfence i ręczne bez aktywnego planu. Testowa wtyczka przeszła z 1.0.0 na 1.1.0. Sprawdzono cztery zaszyfrowane archiwa kolejki i odtworzenie osobnego pełnego archiwum na pustym celu. Bez połączeń z hostingami klientów.
+
+## Pilotaż 014
+
+- Wyłączono automatyczny dostęp do Wordfence na VPS. Dodano ręczne pobieranie oraz komunikaty o zapisie, wyniku i limicie. Lista aktualizacji korzysta ze skanu witryny.
+- Klient generuje domyślny klucz age. Kopia .wpfleet obejmuje zaszyfrowaną tożsamość. Schemat SQL pozostaje 010.
+- W Docker Sandbox sprawdzono przejście klienta 013 → 014 z lokalnym kanałem, Chromium, testy Go, symulowane HTTP 429 i blokadę równoległego pobierania, mTLS oraz WordPress z atrapą Wordfence. Test lab/age_test.py potwierdził odtworzenie pary z kopii i odszyfrowanie danych przez age po przeniesieniu. Nie używano rzeczywistego klucza API.

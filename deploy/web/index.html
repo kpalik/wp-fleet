@@ -15,11 +15,11 @@
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
 <nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button></nav>
-<section id="sites"><h1>Witryny</h1><div></div></section>
+<section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij liczbę w kolumnie Dostępne, aby zobaczyć wersje i daty sprawdzenia przez WordPress.</p></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="history"><h1>Historia operacji</h1><p>Od najnowszych zdarzeń. Numer zadania znajdziesz też w kolejce.</p><div></div><button hidden id="older">Pokaż starsze</button></section>
 <section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
-<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feed"></p><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button>Zapisz klucz</button> <button type="button" id="forget">Usuń klucz</button></form></section>
+<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz</button></form></section>
 <section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
 <section hidden id="add"><h1>Dodaj serwer</h1>
 <form id="host"><div class="draftBar"><button id="saveHost" type="button">Zapisz szkic</button> <button id="newHost" type="button">Nowy formularz</button><output id="hostState"></output></div><label>Klient<input name="client" required></label><label>Adres hostingu<input name="address" required></label>
@@ -61,12 +61,13 @@
 <label>PHP i WP-CLI<input name="argv" value="wp" required></label>
 <label><input type="checkbox" name="read_metadata"> Zezwalam na WP-CLI i odczyt danych w podanych katalogach</label>
 <button>Zapisz i zleć skan</button></form></section>
-<section hidden id="plan"><h1>Plan i operacje</h1><p id="site"></p>
+<section hidden id="plan"><h1>Plan i operacje</h1><p id="site"></p><pre id="available"></pre>
 <form id="policy"><div class="draftBar"><button id="savePolicy" type="button">Zapisz szkic</button><output id="policyState"></output></div>
 <label><input type="checkbox" name="backup"> Regularne kopie</label>
 <label>Profil<select name="profile"></select></label><label>Odstęp w godzinach<select name="backup_hours"><option>24</option><option>48</option></select></label>
+<aside id="ageBox"><button type="button" hidden id="ageCreate">Wygeneruj domyślny klucz age</button><button type="button" hidden id="ageUse">Użyj domyślnego klucza</button><output id="ageState"></output></aside>
 <label>Publiczny klucz kopii age<input name="recipient" placeholder="age1…"></label>
-<label><input type="checkbox" name="update"> Aktualizacje WP Fleet</label>
+<label><input type="checkbox" name="update"> Automatyczne aktualizacje witryny</label>
 <label>Końcowy adres HTTPS<input name="health"></label><label>Oczekiwany fragment strony<input name="marker"></label>
 <label>Zatwierdzone komponenty<input name="approved" placeholder="core, plugin:akismet, translations"></label>
 <label><input type="checkbox" name="night"> Zwykłe wydania także bez Wordfence w godzinach 00–05 UTC</label>

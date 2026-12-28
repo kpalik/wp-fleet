@@ -1,11 +1,11 @@
 services:
   panel:
-    image: wp-fleet-client-local:bootstrap-013
+    image: wp-fleet-client-local:bootstrap-014
     entrypoint: ["ssh-agent","-a","/tmp/agent.sock","python3","-I","-B","-u","/app/launcher.py","run"]
     volumes:
       - updates:/updates:ro
   checker:
-    image: wp-fleet-client-local:bootstrap-013
+    image: wp-fleet-client-local:bootstrap-014
     entrypoint: ["python3","-I","-B","-u","/app/launcher.py","check"]
     volumes:
       - updates:/updates

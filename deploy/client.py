@@ -209,7 +209,7 @@ def read_host_key(host,port,expected=None):
     return {"key":"ssh-ed25519 "+key.decode("ascii")}
 
 
-def handler(api, unlock, code, update=None, drafts=None):
+def handler(api, unlock, code, update=None, drafts=None, age=None):
     class Panel(BaseHTTPRequestHandler):
         def log_message(self,*args):
             pass
@@ -264,8 +264,17 @@ def handler(api, unlock, code, update=None, drafts=None):
                         value=drafts(action,body)
                     except Exception:
                         return self.send(409,json.dumps({"error":"Nie udało się odczytać lub zapisać szkiców. Sprawdź rozmiar danych i profil."}).encode())
+                elif action in ("age-status","age-create") and age:
+                    if api("GET","session")["locked"]:
+                        return self.send(423,b'{"error":"Odblokuj najpierw baze."}')
+                    try:
+                        value=age(action)
+                    except Exception:
+                        return self.send(409,json.dumps({"error":"Nie potwierdzono kopii klucza age. Sprawdź profil i zapis do operator-backups. Ponów próbę z tym samym profilem."}).encode())
                 elif action=="suggest":
                     value=api("GET","hosting?hostname="+quote(body.decode(),safe=""))
+                elif action=="sync-feed":
+                    value=api("POST","wordfence/sync",b"")
                 elif action=="manual":
                     value=api("POST","manual",body)
                 elif action=="unlock":
@@ -338,7 +347,7 @@ def main():
         api=fleetctl.request(port,profile,password)
         api("GET","session")
         code=secrets.token_urlsafe(24)
-        with HTTPServer(("0.0.0.0",18765),handler(api,lambda:fleetctl.decrypt(profile,password),code,updater.controller(api,ALIAS,shell_path),drafts.storage(profile,password))) as server:
+        with HTTPServer(("0.0.0.0",18765),handler(api,lambda:fleetctl.decrypt(profile,password),code,updater.controller(api,ALIAS,shell_path),drafts.storage(profile,password),recovery.age_settings(home,password))) as server:
             print("Otwórz http://"+HOST+" i wklej kod tej sesji:",code)
             print("Zatrzymanie klienta: Ctrl+C. Przechowuj kopię profilu również poza tym komputerem.")
             server.serve_forever()

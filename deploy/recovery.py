@@ -3,6 +3,7 @@ from base64 import b64decode, b64encode, urlsafe_b64encode
 from datetime import datetime, timezone
 from getpass import getpass
 import json
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 import os
 from pathlib import Path
 import re
@@ -17,7 +18,7 @@ MAGIC = b"WP-FLEET-OPERATOR-1\n"
 FILES = (".ssh/config",".ssh/control",".ssh/control.pub",".ssh/known_hosts",
          "profile/device.key","profile/device.crt","profile/database.wrap",
          "profile/port","profile/server.crt","profile/initialized")
-OPTIONAL=("installation","profile/drafts.bin")
+OPTIONAL=("installation","profile/drafts.bin","profile/age.bin")
 LIMIT = 1024*1024
 
 
@@ -53,7 +54,7 @@ def save(home,password):
         try:
             if load(existing[0],password)==payload:
                 print("Kopia profilu aktualna:",existing[0].name)
-                return
+                return existing[0].name
         except (ValueError,OSError):
             pass
     stamp=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -76,6 +77,7 @@ def save(home,password):
         finally:
             temp.unlink(missing_ok=True)
     print("Zapisano szyfrowaną kopię profilu w operator-backups/"+target.name)
+    return target.name
 
 
 def empty(home):
@@ -90,6 +92,8 @@ def restore(home,source,password):
         if not isinstance(record,dict) or not set(FILES)<=set(record)<=set(FILES+OPTIONAL):
             raise ValueError("Niekompletna kopia.")
         files={f:b64decode(record[f],validate=True) for f in record}
+        if "profile/age.bin" in files:
+            age_private(files["profile/age.bin"],password)
         if "installation" in files and not files["installation"].decode().isprintable():
             raise ValueError("Niepoprawna ścieżka instalacji.")
     except (TypeError,json.JSONDecodeError) as exc:
@@ -142,3 +146,72 @@ def offer(home):
     if not 1<=n<=len(choices):
         raise ValueError("Błędny numer kopii.")
     restore(home,choices[n-1],getpass("Hasło profilu z kopii: ").encode())
+
+def bech32(prefix,raw):
+    """Encode the 32-byte age X25519 key in Bech32, padding four bits."""
+    if len(raw)!=32:
+        raise ValueError()
+    alphabet="qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    bits=int.from_bytes(raw,"big")<<4
+    words=[(bits>>shift)&31 for shift in range(255,-1,-5)]
+    hrp=[ord(c)>>5 for c in prefix]+[0]+[ord(c)&31 for c in prefix]
+    check=1
+    for word in hrp+words+[0]*6:
+        top=check>>25
+        check=((check&0x1ffffff)<<5)^word
+        for i,g in enumerate((0x3b6a57b2,0x26508e6d,0x1ea119fa,0x3d4233dd,0x2a1462b3)):
+            if (top>>i)&1:
+                check^=g
+    check^=1
+    return prefix+"1"+"".join(alphabet[w] for w in words+[(check>>i)&31 for i in range(25,-1,-5)])
+
+
+def age_private(blob,password):
+    return X25519PrivateKey.from_private_bytes(cipher(password,blob[:16]).decrypt(blob[16:]))
+
+
+def age_settings(home,password):
+    path=home/"profile/age.bin"
+    cached={}
+    def request(action):
+        if cached:
+            return cached
+        if not path.exists():
+            if action!="age-create":
+                return {}
+            salt=os.urandom(16)
+            raw=X25519PrivateKey.generate().private_bytes_raw()
+            data=salt+cipher(password,salt).encrypt(raw)
+            # Atomic create without replacing an existing operator key.
+            with tempfile.NamedTemporaryFile(dir=path.parent) as temp:
+                temp.write(data)
+                temp.flush()
+                os.fsync(temp.fileno())
+                try:
+                    os.link(temp.name,path)
+                except FileExistsError:
+                    pass
+        key=age_private(path.read_bytes(),password)
+        snapshot=save(home,password)
+        cached.update(recipient=bech32("age",key.public_key().public_bytes_raw()),snapshot=snapshot)
+        return cached
+    return request
+
+
+def export_age(home,password):
+    key=age_private((home/"profile/age.bin").read_bytes(),password)
+    identity=bech32("age-secret-key-",key.private_bytes_raw()).upper()
+    with (DEST/"fleet-restore.key").open("x") as file:
+        file.write(identity+"\n")
+
+
+if __name__=="__main__":
+    import sys
+    os.umask(0o077)
+    if sys.argv[1:]!=["export-age"] or input("Zapisać jawny klucz prywatny w operator-backups/fleet-restore.key? Wpisz EKSPORT: ")!="EKSPORT":
+        raise SystemExit(1)
+    try:
+        export_age(Path.home(),getpass("Hasło profilu: ").encode())
+    except (OSError,ValueError,InvalidToken):
+        raise SystemExit("Sprawdź profil, hasło i brak istniejącego fleet-restore.key.")
+    print("Zabezpiecz fleet-restore.key i usuń roboczą kopię po odtworzeniu.")

@@ -87,10 +87,40 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 	case "/v1/execution":
 		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 		raw, err = a.store.Execution(id)
+	case "/v1/wordfence/sync":
+		if a.feedCancel != nil {
+			w.WriteHeader(409)
+			return
+		}
+		key, e := a.store.FeedKey()
+		if e != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if len(key) == 0 {
+			w.WriteHeader(409)
+			return
+		}
+		ctx, cancel := context.WithCancel(a.session)
+		a.feedCancel = cancel
+		go a.syncFeed(ctx, a.store, a.feedVersion, key, a.feedTransport)
+		w.WriteHeader(202)
+		return
 	case "/v1/wordfence":
 		if r.Method == "GET" {
 			v, e := a.store.FeedStatus()
-			raw, err = json.RawMessage(v), e
+			var status map[string]any
+			if e != nil || json.Unmarshal([]byte(v), &status) != nil {
+				w.WriteHeader(500)
+				return
+			}
+			status["manual_only"] = true
+			status["running"] = a.feedCancel != nil
+			if time.Now().Before(a.feedUntil) {
+				status["valid_until"] = a.feedUntil.Unix()
+			}
+			json.NewEncoder(w).Encode(status)
+			return
 		} else {
 			var body []byte
 			if r.Method == "PUT" {
@@ -108,7 +138,7 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if err = a.store.SetFeed(body); err == nil {
-				a.feedVersion++
+				a.cancelFeed()
 				a.releases = nil
 				a.feedUntil = time.Time{}
 				w.WriteHeader(204)
@@ -122,26 +152,24 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	json.NewEncoder(w).Encode(raw)
 }
-func (a *api) syncFeed(transport http.RoundTripper) {
-	a.mu.Lock()
-	s := a.store
-	if s == nil {
-		a.mu.Unlock()
-		return
+func (a *api) cancelFeed() {
+	a.feedVersion++
+	if a.feedCancel != nil {
+		a.feedCancel()
+		a.feedCancel = nil
 	}
-	key, err := s.FeedKey()
-	ctx, rev := a.session, a.feedVersion
-	a.mu.Unlock()
+}
+
+// Called only by the explicit authenticated POST. No timer or retry.
+func (a *api) syncFeed(ctx context.Context, s *db.Store, rev int, key []byte, transport http.RoundTripper) {
 	defer clear(key)
-	if err != nil || len(key) == 0 {
-		return
-	}
 	fixes, err := maintenance.Fetch(ctx, key, transport)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.store != s || rev != a.feedVersion {
 		return
 	}
+	a.cancelFeed()
 	result := "ok"
 	if err != nil {
 		result = err.Error()
@@ -157,7 +185,6 @@ func (a *api) engineLoop() {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for range ticker.C {
-		a.syncFeed(nil)
 		a.workOnce(openSSH, checkHTTPS, backup.Volume{Dir: "/backups", ID: os.Getenv("FLEET_STORAGE_ID"), Reserve: 256 << 20})
 	}
 }

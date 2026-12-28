@@ -22,7 +22,7 @@ func (s *Store) identityBytes(id int64) ([]byte, error) {
 	return s.blob(fmt.Sprintf("SELECT private_key FROM ssh_identities i JOIN host_identity h ON h.identity_ref=i.ref WHERE h.host_id=%d", id))
 }
 func (s *Store) FeedKey() ([]byte, error) {
-	return s.blob("SELECT token FROM wordfence WHERE next_check<=unixepoch()")
+	return s.blob("SELECT token FROM wordfence")
 }
 func (s *Store) SetFeed(secret []byte) error {
 	if len(secret) == 0 {
@@ -41,7 +41,7 @@ func (s *Store) SetFeed(secret []byte) error {
 	return nil
 }
 func (s *Store) FeedResult(result string, count int) error {
-	return s.exec(fmt.Sprintf("UPDATE wordfence SET checked_at=unixepoch(),next_check=unixepoch()+3600,result=%s,releases=%d", lit(result), count))
+	return s.exec(fmt.Sprintf("UPDATE wordfence SET checked_at=unixepoch(),next_check=0,result=%s,releases=%d", lit(result), count))
 }
 func (s *Store) FeedStatus() (string, error) {
 	return s.scalar("SELECT coalesce((SELECT json_object('result',result,'checked',checked_at,'count',releases) FROM wordfence),'{}')")

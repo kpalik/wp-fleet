@@ -1,5 +1,7 @@
 # Baza operacyjna
 
+Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już pobieraniem. Klucz prywatny age znajduje się w zaszyfrowanym profilu operatora poza SQLCipher.
+
 [010](../db/migrations/010_manual.sql) dodaje manual_runs (jednorazowy profil i ustawienia JSON przypisane do jobs), widok run_settings i reguły rozpoczęcia oraz rejestracji zmiany. Wspólny mechanizm kontroluje wersję polityki i pełną kopię. Historia korzysta z istniejących events, jobs, backups i changes. Nazwy hosta i ścieżki są odczytywane z bieżącej inwentaryzacji.
 
 [009](../db/migrations/009_queue.sql) dodaje singleton wordfence (token i stan synchronizacji) oraz execution (odbiorca age, test strony, lista komponentów, tryb nocny i zegar godzinny). Migracja wyłącza wcześniejsze plany. Po aktualizacji sprawdź i zatwierdź je ponownie. Wykonawca korzysta z jobs, events, backups i changes. [Reguły](automatyzacja.md).

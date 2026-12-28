@@ -27,7 +27,9 @@ PHP CLI pochodzi z wykonywanego procesu WP-CLI. Opcjonalny [plik MU-plugin](../d
 
 ## Poprawki bezpieczeństwa
 
-Wspólny dla VPS [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) dostarcza po konfiguracji komunikaty o poprawkach. Wymaga tokenu z konta Wordfence i spełnienia warunków licencji. Nie wysyłać nazw klientów ani adresów ich stron. Uwzględnić limit dostawcy, obsługę HTTP 429, datę pobrania i ponowienia. [Patchstack](https://docs.patchstack.com/api-solutions/threat-intelligence-api/overview/) może dodatkowo dostarczać status aktywnego wykorzystania i priorytet. Włączenie integracji pozostaje osobnym etapem. Nie pobrano prywatnego tokenu ani danych o klientach.
+Od 014 kolumna **Dostępne** pokazuje zgłoszenia z pamięci podręcznej WordPressa dla rdzenia, wtyczek i motywów. Kliknięcie pokazuje wersje i daty ostatniego sprawdzenia. Gwiazdka oznacza niepełne dane, niepotwierdzony stan, skan sprzed ponad dwóch godzin lub odczyt WordPressa sprzed ponad doby. Odświeżenie widoku pobiera dane VPS. Wyniki nie wymagają Wordfence i nie przesądzają o podatności.
+
+Wspólny dla VPS [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) dostarcza po ręcznym pobraniu komunikaty o poprawkach. Wymaga tokenu z konta Wordfence i spełnienia warunków licencji. Nie wysyłać nazw klientów ani adresów ich stron. Uwzględnić limit dostawcy, obsługę HTTP 429, datę pobrania i ponowienia. [Patchstack](https://docs.patchstack.com/api-solutions/threat-intelligence-api/overview/) może dodatkowo dostarczać status aktywnego wykorzystania i priorytet. Włączenie integracji pozostaje osobnym etapem. Nie pobrano prywatnego tokenu ani danych o klientach.
 
 CVE to identyfikator. [CVSS](https://www.first.org/cvss/v3.1/specification-document) opisuje dotkliwość techniczną. Nie każda poprawka ma nadany CVE lub wynik. Nie klasyfikować wydania jako bezpiecznego tylko dlatego, że brak danych.
 

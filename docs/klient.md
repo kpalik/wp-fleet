@@ -74,11 +74,29 @@ Uruchom ten sam skrypt. Naciśnij Enter przy pytaniu **Zmienić konfigurację WP
 
 Zamknięcie karty pozostawia klienta uruchomionego. **Ctrl+C** w terminalu kończy klienta i tunel. Zadania na VPS mogą pracować do wygaśnięcia sesji. Przycisk **Zablokuj** zatrzymuje pracę serwera i zamyka bazę. Po restarcie VPS ponownie odblokuj bazę.
 
+## Domyślny klucz age
+
+W kliencie od 014 wejdź w **Witryny → Plan i operacje** i kliknij **Wygeneruj domyślny klucz age**. Klient tworzy lokalnie parę [X25519 w formacie age](https://age-encryption.org/v1). Prywatną część szyfruje hasłem profilu w pliku profile/age.bin. Panel pokazuje klucz publiczny po zapisaniu i sprawdzeniu kopii. Jeśli zapis się nie powiedzie, napraw uprawnienia lub zwolnij miejsce i ponów próbę. Klient zachowa wygenerowaną parę.
+
+Nowe formularze automatycznie używają klucza profilu. Istniejące plany zachowują własnych odbiorców. Zmiana przez **Użyj domyślnego klucza** dotyczy formularza i wymaga zapisu planu dla harmonogramu. Na VPS trafia tylko publiczny odbiorca. Dla wcześniejszych archiwów zachowaj poprzednie klucze.
+
+Skopiuj wskazany plik .wpfleet poza komputer. Kopie sprzed wygenerowania klucza i kopie tworzone przez starsze wersje mogą go nie zawierać. Na drugim komputerze użyj klienta 014 lub nowszego i [odtwórz profil](#na-drugim-komputerze).
+
+### Awaryjny eksport do narzędzia age
+
+Eksport przydaje się wyłącznie przy ręcznym odtwarzaniu archiwum. Użyj zaufanego komputera i folderu poza synchronizacją chmurową. Zatrzymaj panel. Poniższe polecenie wymaga **plików z paczki 014 lub nowszej na dysku**. Wersja pobrana automatycznie do wolumenu 013 nie zmienia lokalnego kodu źródłowego.
+
+```sh
+docker compose -f compose.client.yaml run --build --rm --no-deps --entrypoint python3 panel -B /app/recovery.py export-age
+```
+
+Po potwierdzeniu EKSPORT i wpisaniu hasła profilu powstanie **jawny** plik operator-backups/fleet-restore.key. Polecenie nie nadpisze istniejącego pliku. Użyj go z `age -d -i operator-backups/fleet-restore.key -o backup.tar.gz backup.tar.gz.age`. Zabezpiecz odszyfrowane dane i usuń roboczy klucz po użyciu.
+
 ## Automatyczna kopia i przeniesienie profilu
 
 Klient od wersji 011 po sparowaniu i przy kolejnych uruchomieniach sprawdza profil po podaniu hasła. Pierwszą kopię oraz zmiany zapisuje w **operator-backups** obok client.cmd lub client.sh. Brak zmian względem ostatniej kopii nie tworzy duplikatu. Plik `operator-….wpfleet` jest weryfikowany przez odszyfrowanie przed publikacją. Starsze kopie pozostają na dysku. Jeżeli zapis się nie uda, kreator wyświetli ostrzeżenie i nadal pozwoli uruchomić panel. Sprawdź miejsce i uprawnienia folderu.
 
-Kopia obejmuje klucz SSH panelu, konfigurację i znane hosty, certyfikaty, zaszyfrowany klucz urządzenia, kopertę klucza bazy, port API i znacznik inicjalizacji. Protokół pliku v1 wykorzystuje [Fernet](https://cryptography.io/en/latest/fernet/) i [scrypt](https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/#scrypt) z losową solą oraz hasłem profilu bazy. Użyj długiego unikatowego hasła. Hasło SSH pozostaje oddzielne. Przechowuj oba w menedżerze haseł. Kopia obok klienta nie chroni przed utratą komputera. Przenieś ją na osobny zabezpieczony nośnik. Oddzielnie zachowaj bazę VPS, dane serwera, kopie witryn i klucz prywatny age.
+Kopia obejmuje klucz SSH panelu, konfigurację i znane hosty, certyfikaty, zaszyfrowany klucz urządzenia, kopertę klucza bazy, port API i znacznik inicjalizacji. Protokół pliku v1 wykorzystuje [Fernet](https://cryptography.io/en/latest/fernet/) i [scrypt](https://cryptography.io/en/latest/hazmat/primitives/key-derivation-functions/#scrypt) z losową solą oraz hasłem profilu bazy. Użyj długiego unikatowego hasła. Hasło SSH pozostaje oddzielne. Przechowuj oba w menedżerze haseł. Kopia obok klienta nie chroni przed utratą komputera. Przenieś ją na osobny zabezpieczony nośnik. Oddzielnie zachowaj bazę VPS, dane serwera, kopie witryn i wszystkie zewnętrzne klucze age. Wygenerowany lokalnie klucz age jest częścią nowych kopii profilu od 014.
 
 ### Na drugim komputerze
 

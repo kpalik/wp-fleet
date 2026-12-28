@@ -1,6 +1,6 @@
 # WP Fleet
 
-WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 013 jest przeznaczony do prób na własnych witrynach testowych.
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 014 jest przeznaczony do prób na własnych witrynach testowych.
 
 ## Szybki start
 
@@ -9,7 +9,9 @@ WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan
 3. Przy pierwszym parowaniu wklej linię WPF1 z instalatora albo wpisz parametry SSH oraz katalog instalacyjny ręcznie. [Szyfrowana kopia profilu](docs/klient.md#na-drugim-komputerze) umożliwia przeniesienie panelu na drugi komputer.
 4. Po starcie otwórz panel pod adresem `http://127.0.0.1:18765`. Wklej kod z terminala i odblokuj bazę. Przed włączeniem planu sprawdź [zasady automatyzacji](docs/automatyzacja.md).
 
-**Masz wersję 012?** Rozpakuj raz klienta 013 i uruchom `client.cmd` w tym samym Dockerze. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md). Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+**Przejście na 014.** W Windows uruchom `client.cmd` z 013 i zaakceptuj aktualizację. Przy starszym kliencie rozpakuj nowy ZIP. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md). Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+
+Od wersji serwera 014 dane Wordfence pobierasz wyłącznie ręcznie. Starszy VPS nadal może wysyłać zapytania do momentu aktualizacji. W **Witryny → Plan i operacje** wygeneruj [domyślny klucz age](docs/klient.md#domyślny-klucz-age). Zabezpiecz wskazaną kopię profilu na osobnym nośniku.
 
 Po skanie otwórz **Historię**. W **Witryny → Plan i operacje** możesz wykonać kopię lub zlecić aktualizację bez aktywowania planu. [Instrukcja i wymagania](docs/automatyzacja.md).
 

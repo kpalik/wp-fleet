@@ -55,6 +55,89 @@ function actions(site) {
   }
   return box;
 }
+let feedTimer, feedSerial=0;
+async function feedStatus(){
+  clearTimeout(feedTimer);
+  const serial=++feedSerial;
+  const wf=await api('wordfence');
+  if(serial!==feedSerial||$('workspace').hidden)return;
+  const result=wf.result;
+  const messages={
+    pending:'Klucz zapisany. Połączenie nie zostało jeszcze sprawdzone.',
+    ok:'Połączenie udane. Pobrano indeks Wordfence.',
+    http_429:'Limit zapytań Wordfence (429). Poczekaj na odnowienie limitu. Brak automatycznych prób.',
+    http_401:'Wordfence odrzucił klucz (401). Sprawdź klucz API.',
+    http_403:'Wordfence odmówił dostępu (403). Sprawdź uprawnienia klucza.',
+    network:'Nie udało się połączyć z Wordfence. Sprawdź sieć VPS.',
+    invalid_feed:'Odpowiedź Wordfence nie zawiera poprawnego indeksu.'
+  };
+  $('syncFeed').disabled=!wf.manual_only||!result||wf.running;
+  $('saveToken').disabled=!wf.manual_only||wf.running;
+  $('forget').disabled=!result;
+  $('feedMode').textContent=wf.manual_only?'Tylko ręcznie. Zapis klucza i odświeżanie panelu nie wysyłają zapytań do Wordfence.':'Uwaga! Starsza wersja VPS pobiera dane automatycznie. Zaktualizuj serwer. Aby zatrzymać pobieranie wcześniej, usuń klucz lub zablokuj bazę.';
+  $('feed').textContent=wf.running?'Pobieranie danych z Wordfence…':!result?'Brak zapisanego klucza.':
+    (messages[result]||'Wynik pobrania · '+result)+(wf.checked?' · '+date(wf.checked):'');
+  $('feedData').textContent=!wf.running&&result==='ok'?'Wydania z poprawkami w całym indeksie Wordfence · '+wf.count.toLocaleString('pl-PL')+
+    (wf.valid_until?' · Indeks aktywny do '+date(wf.valid_until):' · Indeks nieaktywny. Widoczny jest ostatni wynik.'):'';
+  if(wf.valid_until&&!wf.running)feedTimer=setTimeout(()=>feedStatus().catch(()=>{}),Math.max(5000,Math.min(3901000,1000*(wf.valid_until+1)-Date.now())));
+  if(wf.running)feedTimer=setTimeout(()=>feedStatus().catch(()=>{$('feed').textContent='Brak odpowiedzi VPS. Odśwież panel, aby sprawdzić wynik.';}),2500);
+}
+on($('syncFeed'),async()=>{
+  if(!confirm('Pobrać indeks teraz? To zapytanie do Wordfence obciąża limit klucza.'))return;
+  $('syncFeed').disabled=true;
+  $('feed').textContent='Zlecam pobranie…';
+  try {await api('sync-feed');}
+  finally {await feedStatus();}
+});
+function updates(s){
+  const list=s.runtime?.components;
+  return Array.isArray(list)&&list.length?list.filter(c=>c.available&&c.available!==c.version):null;
+}
+function updateCount(s){
+  const list=updates(s);
+  if(!list)return 'Brak danych';
+  const times=s.runtime.checked;
+  const recent=s.state==='active'&&s.host_state==='verified'&&s.last_seen>Date.now()/1000-7200&&
+    ['core','plugins','themes'].every(k=>times?.[k]>Date.now()/1000-86400);
+  const button=document.createElement('button');
+  button.textContent=(list.length?String(list.length):recent?'0':'Brak potw.')+(recent?'':' *');
+  button.title='Pokaż wersje i daty sprawdzenia';
+  on(button,()=>details(s));
+  return button;
+}
+function updateText(s){
+  const rows=updates(s), t=s.runtime?.checked;
+  return ['Dostępne aktualizacje · skan '+date(s.last_seen),
+    ...(!rows?['Brak danych o komponentach.']:rows.length?rows.map(c=>[c.type==='core'?'WordPress':c.type+':'+c.slug,c.version,'→',c.available].join('  ')):['WordPress nie zgłosił aktualizacji w tym odczycie.']),
+    'Ostatnie sprawdzenie przez WordPress','Rdzeń · '+date(t?.core)+'   Wtyczki · '+date(t?.plugins)+'   Motywy · '+date(t?.themes)].join('\n');
+}
+let ageDefault='';
+function displayAge(data){
+  ageDefault=data.recipient||'';
+  $('ageCreate').textContent='Wygeneruj domyślny klucz age';
+  $('ageCreate').hidden=!!ageDefault;
+  $('ageUse').hidden=!ageDefault;
+  $('ageState').textContent=ageDefault?'Domyślny klucz profilu · '+ageDefault+'\nKopia z kluczem prywatnym · operator-backups/'+data.snapshot+'\nZachowaj ten plik poza komputerem.':'Wygeneruj klucz raz dla wszystkich witryn. Prywatna część zostanie zaszyfrowana w profilu i jego kopii. Możesz też wkleić własny klucz publiczny.';
+  if(!field('policy','recipient').value)field('policy','recipient').value=ageDefault;
+}
+on($('ageCreate'),async()=>{
+  const site=selected;
+  $('ageCreate').disabled=true;
+  $('ageState').textContent='Zapisuję i sprawdzam zaszyfrowaną kopię profilu…';
+  try{
+    const data=await api('age-create');
+    if(selected===site)displayAge(data);
+  }catch(err){
+    $('ageState').textContent=err.message;
+    throw err;
+  }finally{$('ageCreate').disabled=false;}
+});
+on($('ageUse'),()=>{
+  if(field('policy','recipient').value!==ageDefault&&confirm('Wstawić domyślny klucz do formularza? Starsze kopie nadal wymagają poprzedniego klucza.')){
+    field('policy','recipient').value=ageDefault;
+    changed('policy');
+  }
+});
 async function refresh() {
   const session=await api('session');
   $('signin').hidden=true;
@@ -71,6 +154,10 @@ async function refresh() {
     $('verifyHost').hidden=true;
     clearTrust();
     knownSites=[];
+    clearTimeout(feedTimer);
+    feedSerial++;
+    ageDefault='';
+    $('ageState').textContent=$('feedData').textContent='';
     events=[];
     $('receipt').textContent='';
     for(const kind of ['host','policy']) resetDraft(kind);
@@ -81,25 +168,26 @@ async function refresh() {
   const sites=await api('sites');
   knownSites=sites;
   await listDrafts();
-  table('sites',['Witryna','WP','PHP WWW','PHP CLI','Kopia','Aktualizacje','Operacje'],sites.map(s=>[
+  table('sites',['Witryna','WP','PHP WWW','PHP CLI','Kopia','Automat WP','Dostępne','Operacje'],sites.map(s=>[
     s.home||s.path,s.wp_version,s.runtime?.php_web?.version,s.runtime?.php_cli,s.backup?s.backup_hours+' h':'—',
-    s.layout==='bedrock'?'Bedrock':s.update?'Tak':'—',actions(s)]));
+    s.layout==='bedrock'?'Bedrock':s.update?'Tak':'—',updateCount(s),actions(s)]));
   table('hosts',['Adres','Login','Stan','Skan','Sprawdzono','Katalogi'],(await api('hosts')).map(h=>[
     h.address+':'+h.port,h.login,h.state,h.result,date(h.checked_at),h.roots.join(', ')]));
   if(!$('history').hidden)await historyPage();
   table('queue',['ID','Źródło','Ścieżka','Operacja','Stan','Termin','Wynik','Archiwum'],(await api('queue')).map(j=>[
     j.id,originLabel(j.actor),j.path,j.action,j.status,date(j.due),j.code,j.object]));
-  const wf=await api('wordfence');
-  $('feed').textContent=(wf.result||'Brak klucza')+' · '+date(wf.checked)+' · Wydania '+(wf.count||0);
+  await feedStatus();
 }
 on($('signin'),async()=>{code=field('signin','code').value.trim();$('signin').reset();await refresh();},'submit');
 on($('refresh'),refresh);
 for(const id of ['unlock','lock']) on($(id),async()=>{if(id==='lock'){try{await flushDrafts();}catch{if(!confirm('Nie udało się zapisać szkicu. Zablokować mimo to?'))return;}}await api(id);await refresh();});
 on($('token'),async()=>{
   const token=field('token','token').value.trim();
+  if(!token)throw Error('Podaj klucz API.');
   await api('set-key',token);
   $('token').reset();
-  await refresh();
+  $('feed').textContent='Zapisano klucz. Połączenie nie zostało jeszcze sprawdzone.';
+  await feedStatus();
 },'submit');
 on($('forget'),async()=>{if(confirm('Usunąć klucz Wordfence?')){await api('forget');await refresh();}});
 on($('hint'),async()=>{
@@ -189,7 +277,7 @@ for(const action of ['backup','update']) {
 }
 async function details(s) {
   const d=await api('details?id='+s.id);
-  $('details').querySelector('pre').textContent=[d.title,d.home,s.host,s.path,d.admin_email,'','Administratorzy',
+  $('details').querySelector('pre').textContent=[d.title,d.home,s.host,s.path,d.admin_email,'',updateText(s),'','Administratorzy',
     ...(d.admins||[]).map(u=>u.user_login+'   '+u.user_email),'','Komponenty',
     ...(d.runtime?.components||[]).map(c=>[c.type,c.slug,c.version,c.available].join('   '))].join('\n');
   tab('details');
@@ -212,7 +300,19 @@ async function plan(s) {
   f('approved').value=(prev.approved||[]).join(', ');
   selected=s;
   $('site').textContent=(s.home||s.path)+' · '+s.layout;
+  $('available').textContent=updateText(s);
+  $('ageCreate').hidden=$('ageUse').hidden=true;
+  $('ageState').textContent='Sprawdzam lokalny profil…';
+  ageDefault='';
   tab('plan');
+  try{
+    const data=await api('age-status');
+    if(selected===s)displayAge(data);
+  }catch(err){
+    $('ageState').textContent=err.message;
+    $('ageCreate').hidden=false;
+    $('ageCreate').textContent='Ponów zapis klucza';
+  }
 }
 on($('policy'),async()=>{
   const data=Object.fromEntries(new FormData($('policy')));
@@ -447,7 +547,7 @@ async function openDraft(d){
   for(const el of $(kind).elements){
     if(!el.name||el.disabled)continue;
     if(el.type==='checkbox') el.checked=v[el.name]==='on';
-    else el.value=v[el.name]??'';
+    else if(el.name!=='recipient'||v.recipient)el.value=v[el.name]??'';
   }
   if(kind==='host')keyBox.dispatchEvent(new Event('input'));
   $(kind+'State').textContent='Otwarty szkic · bez aktywacji';

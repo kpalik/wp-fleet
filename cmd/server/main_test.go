@@ -6,12 +6,31 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"wp-fleet/db"
 )
+
+type limitedFeed struct {
+	calls atomic.Int32
+	gate  chan struct{}
+}
+
+func (f *limitedFeed) RoundTrip(req *http.Request) (*http.Response, error) {
+	f.calls.Add(1)
+	select {
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	case <-f.gate:
+	}
+	return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(""))}, nil
+}
 
 func TestSession(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "test.db")
@@ -48,12 +67,35 @@ func TestSession(t *testing.T) {
 	call("GET", "summary", "", nil, 423)
 	call("GET", "sites", "", nil, 423)
 	call("PUT", "automation", "", nil, 423)
+	call("POST", "wordfence/sync", "", nil, 423)
 	token := challenge()
 	call("POST", "unlock", token, make([]byte, 32), 403)
 	call("POST", "unlock", token, key, 403)
 	call("POST", "unlock", challenge(), key[:31], 400)
 	call("POST", "unlock", challenge(), key, 204)
 	call("GET", "summary", "", nil, 200)
+	f := &limitedFeed{gate: make(chan struct{})}
+	a.feedTransport = f
+	call("PUT", "wordfence", "", []byte("synthetic-only"), 204)
+	for range 4 {
+		call("GET", "wordfence", "", nil, 200)
+	}
+	if f.calls.Load() != 0 || a.feedCancel != nil {
+		t.Fatal("automatic fetch")
+	}
+	call("POST", "wordfence/sync", "", nil, 202)
+	call("POST", "wordfence/sync", "", nil, 409)
+	close(f.gate)
+	for range 200 {
+		if strings.Contains(call("GET", "wordfence", "", nil, 200), "http_429") {
+			break
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+	if !strings.Contains(call("GET", "wordfence", "", nil, 200), "http_429") || f.calls.Load() != 1 {
+		t.Fatal("expected a single request and HTTP 429")
+	}
+
 	if call("GET", "sites", "", nil, 200) != "[]\n" {
 		t.Fatal("unexpected sites")
 	}
