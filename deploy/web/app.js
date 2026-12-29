@@ -8,7 +8,7 @@ async function api(action, body='') {
   if (res.status===413) throw Error('Formularz przekracza dozwolony rozmiar. Skróć pola.');
   if (res.status===403) throw Error('Sprawdź kod sesji w terminalu.');
   const result = await res.json();
-  if (!res.ok && result.error==='API HTTP 404' && /^(manual|history)/.test(action))
+  if (!res.ok && result.error==='API HTTP 404' && /^(manual|history|backups)/.test(action))
     throw Error('Ta funkcja wymaga aktualizacji VPS. Zablokuj bazę, otwórz Aktualizacja WP Fleet na VPS i sprawdź wersję.');
   if (!res.ok) throw Error(result.error);
   return result;
@@ -30,7 +30,7 @@ function tab(id) {
   document.querySelectorAll('#workspace section').forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));
 }
-document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{tab(b.dataset.tab);if(b.dataset.tab==='history')await historyPage();}));
+document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{if(b.dataset.tab==='archives')return browseArchives();tab(b.dataset.tab);if(b.dataset.tab==='history')await historyPage();}));
 function table(id, titles, data) {
   const out=$(id).querySelector('div');
   out.replaceChildren();
@@ -155,10 +155,11 @@ async function refresh() {
   $('status').textContent=session.locked?'Baza zablokowana':'Sesja do '+new Date(session.expires).toLocaleString('pl-PL');
   if (session.locked) {
     document.querySelectorAll('form').forEach(f=>f.reset());
-    document.querySelectorAll('pre,section>div:not(.tools),#choices,#detailTitle,#detailPath,#checkResult,#feed,#site,#suggestion').forEach(e=>e.replaceChildren());
+    document.querySelectorAll('pre:not(#exportKey):not(#encryptKey),section>div:not(.tools),#choices,#detailTitle,#detailPath,#checkResult,#feed,#site,#suggestion').forEach(e=>e.replaceChildren());
     $('fingerprint').textContent='';
     $('verifyHost').hidden=true;
     clearTrust();
+    resetArchives();
     knownSites=[];
     clearTimeout(feedTimer);
     feedSerial++;
@@ -180,6 +181,7 @@ async function refresh() {
   table('hosts',['Adres','Login','Stan','Skan','Sprawdzono','Katalogi'],(await api('hosts')).map(h=>[
     h.address+':'+h.port,h.login,h.state,h.result,date(h.checked_at),h.roots.join(', ')]));
   if(!$('history').hidden)await historyPage();
+  if(!$('archives').hidden)await archivePage();
   table('queue',['ID','Źródło','Ścieżka','Operacja','Stan','Termin','Wynik','Archiwum'],(await api('queue')).map(j=>[
     j.id,originLabel(j.actor),j.path,j.action,j.status,date(j.due),j.code,j.object]));
   await feedStatus();
@@ -744,6 +746,7 @@ const glossary=[
  ['Skan, Odśwież i Sprawdź aktualizacje','Skan co około godzinę odczytuje witryny i ich pamięć podręczną. Odśwież pobiera zapisany stan z VPS. Sprawdź aktualizacje zleca wybranej witrynie sprawdzenie źródeł WordPressa bez instalacji i bez Wordfence. Prywatne lub płatne dodatki mogą nie zgłaszać wydań.'],
  ['Wordfence, CVE i CVSS','Wordfence dostarcza indeks wydań z poprawkami. CVE identyfikuje podatność, CVSS ocenia jej dotkliwość. Automat porównuje dokładny identyfikator elementu i proponowaną wersję z indeksem, bez progu CVSS. Indeks jest przechowywany do ręcznego zastąpienia lub usunięcia. Stary indeks nie zna nowszych poprawek.'],
  ['Harmonogram i ręczna aktualizacja','Szkic przechowuje formularz lokalnie. Zapis planu zmienia harmonogram na VPS. Przy aktywnej sesji automat sprawdza poprawki co godzinę i wykonuje dodatkowy przegląd co 4 godziny. Ręczna aktualizacja obejmuje też zwykłe wydania o każdej porze. Rdzeń pozostaje w tej samej gałęzi wersji. Przed zmianami wymagane są test strony i pełna kopia. Po aktualizacji sprawdzane są wersje i strona. Brak automatycznego cofania zmian.'],
+ ['Rozpakowanie kopii','W zakładce Kopie wybierz Jak rozpakować? Domyślna instrukcja dotyczy Ubuntu. Możesz też wyświetlić listę plików lub odszyfrować archiwum do pobrania przez SFTP na Windows. Suma SHA-256 pomaga wykryć uszkodzenia pobranego pliku.'],
  ['Kopie i profil operatora','Archiwum tar.gz.age zawiera pliki i bazę witryny. Plik .wpfleet w operator-backups to zaszyfrowana kopia dostępu operatora i wygenerowanego klucza age. Zachowaj ją poza komputerem. Zablokowanie bazy lub restart VPS wstrzymuje zadania do ponownego odblokowania.'],
  ['Kolejka i Historia','Kolejka pokazuje zadania. Historia obejmuje też skany i etapy wykonania. queued oznacza oczekiwanie, running pracę w toku, ok powodzenie, blocked blokadę warunków, cancelled anulowanie, failed błąd. Przy unknown sprawdź ręcznie stan hosta przed wznowieniem. Zadanie ręczne czeka maksymalnie 15 minut.'],
  ['Wyniki zadań','verified oznacza weryfikację zapisanego archiwum. no_approved_changes oznacza brak zmian w wybranym zakresie. inventory_refreshed oznacza odświeżenie wersji, inventory_failed błąd sprawdzenia. Przy precheck_failed sprawdź adres HTTPS i tekst kontrolny. Przy backup_failed sprawdź klucz, miejsce i uprawnienia.']
@@ -778,4 +781,78 @@ for(const [heading,items] of [['Jak działa WP Fleet',glossary],['Logowanie i Wo
    summary.textContent=title;p.textContent=text;
    item.append(summary,p);$('guide').append(item);
  }
+}
+let archives=[],storagePath='',archiveSite=0;
+function resetArchives(){
+  archives=[];storagePath='';archiveSite=0;
+  $('restoreGuide').hidden=true;
+  $('restoreName').textContent=$('archiveScope').textContent=$('restorePath').textContent='';
+  $('archiveOlder').hidden=true;
+}
+async function archivePage(before=0){
+  const site=archiveSite;
+  const data=await api('backups?before='+before+'&site='+site);
+  if($('workspace').hidden||site!==archiveSite)return;
+  storagePath=data.folder;
+  archives=before?archives.concat(data.rows):data.rows;
+  $('archiveOlder').hidden=data.rows.length<100;
+  const current=knownSites.find(s=>s.id===site);
+  $('archiveScope').textContent=site?'Kopie witryny '+(current?.home||current?.path||site):'Wszystkie witryny';
+  $('archiveBack').hidden=!site;
+  table('archives',['Data lokalna','Witryna','Zakres','Rozmiar','Archiwum',''],archives.map(b=>{
+    const button=document.createElement('button');
+    button.textContent='Jak rozpakować?';
+    on(button,()=>restoreGuide(b));
+    const name=profileLabels[b.profile]||b.profile;
+    return [date(b.created),b.home||b.path,b.action==='update'?'Przed aktualizacją · pełna':b.profile==='auto'?(b.scope==='full'?'Pełna':'Media i baza'):name,
+      (b.bytes/1048576).toLocaleString('pl-PL',{maximumFractionDigits:2})+' MiB',b.object,button];
+  }));
+}
+async function browseArchives(site=0){
+  resetArchives();archiveSite=site;
+  tab('archives');
+  $('archives').querySelector('div').textContent='Pobieranie listy…';
+  try{await archivePage();}catch(e){$('archives').querySelector('div').textContent='Nie udało się pobrać listy.';throw e;}
+}
+on($('archiveBack'),()=>details(knownSites.find(s=>s.id===archiveSite)));
+on($('detailArchives'),()=>browseArchives(detailSite.id));
+on($('archiveOlder'),async()=>{
+  $('archiveOlder').disabled=true;
+  try{await archivePage(archives.at(-1).id);}finally{$('archiveOlder').disabled=false;}
+});
+on($('closeGuide'),()=>{$('restoreGuide').hidden=true;$('archiveScope').scrollIntoView();});
+function restoreGuide(b){
+  const file=b.object;
+  if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,220}\.tar\.gz\.age$/.test(file)||!/^[a-f0-9]{64}$/.test(b.sha256))
+    throw Error('Nie można bezpiecznie przygotować poleceń dla tego archiwum.');
+  const folder=/^\/[a-zA-Z0-9_/. +@-]+$/.test(storagePath)?storagePath:'';
+  const plain=file.slice(0,-4);
+  $('restoreName').textContent=file;
+  $('restorePath').textContent=folder?'Katalog na VPS · '+folder:'Przed wykonaniem poleceń otwórz katalog z tym archiwum na VPS.';
+  const start=['(','set -euo pipefail','umask 077',...(folder?["cd -- '"+folder+"'"]:[]),
+    "archive='"+file+"'",
+    'key="$HOME/fleet-restore.key.age"',
+    "printf '%s  %s\\n' '"+b.sha256+"' \"$archive\" | sha256sum -c -"];
+  const dest='out=$(mktemp -d "$PWD/odczyt.XXXXXXXX")';
+  const decrypt='age -d -i "$key" "$archive"';
+  const script=lines=>[...start,...lines,')'].join('\n');
+  $('linuxExtract').textContent=script([dest,decrypt+' | tar --extract --gzip --file=- --no-same-owner --no-same-permissions --directory="$out"',
+    'printf "Rozpakowano do %s\\n" "$out"','ls -la -- "$out"']);
+  $('linuxList').textContent=script([decrypt+' | tar -tzf -']);
+  $('linuxDecrypt').textContent=script([dest,'target="$out/'+plain+'"',decrypt+' > "$target.partial"',
+    'gzip -t -- "$target.partial"','mv -- "$target.partial" "$target"','printf "Pobierz przez SFTP %s\\n" "$target"']);
+  $('winExtract').textContent=["$file = '"+plain+"'","$out = New-Item -ItemType Directory -Name ('odczyt-' + [guid]::NewGuid()) -ErrorAction Stop",'tar.exe -xzf $file -C $out.FullName'].join('\n');
+  $('winDecrypt').textContent=["$sealed = '"+file+"'","if ((Get-FileHash -LiteralPath $sealed -Algorithm SHA256).Hash -ne '"+b.sha256+"') { throw 'Błędna suma SHA-256' }",
+    "if (Test-Path -LiteralPath '"+plain+"') { throw 'Plik docelowy już istnieje' }",
+    "age -d -i .\\fleet-restore.key -o '"+plain+"' $sealed"].join('\n');
+  for(const d of $('restoreGuide').querySelectorAll('details'))d.open=false;
+  $('restoreGuide').hidden=false;
+  $('restoreGuide').scrollIntoView();
+}
+for(const button of document.querySelectorAll('[data-copy]')){
+  on(button,async()=>{
+    await navigator.clipboard.writeText($(button.dataset.copy).textContent);
+    button.textContent='Skopiowano';
+    setTimeout(()=>button.textContent='Kopiuj polecenia',1800);
+  });
 }

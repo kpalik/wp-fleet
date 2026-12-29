@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func site(name string) io.Reader {
@@ -96,5 +97,34 @@ func TestStorage(t *testing.T) {
 	v.ID = "wrong"
 	if _, err = v.Free(); err == nil {
 		t.Fatal("wrong marker")
+	}
+}
+
+func TestSiteNames(t *testing.T) {
+	at := time.Date(2026, 12, 29, 2, 8, 45, 0, time.FixedZone("local", 3600))
+	stem := archiveStem("https://SITE.Example:443/blog?hello", 3, 49, at)
+	if stem != "backup-site.example-2026-12-29_01-08Z-z49" {
+		t.Fatal(stem)
+	}
+	for _, u := range []string{"", "https://../bad", "https://user:pw@example.org", "https://a;bad", "file:///etc"} {
+		if !strings.HasPrefix(archiveStem(u, 3, 49, at), "backup-site-3-") {
+			t.Fatal(u)
+		}
+	}
+	v := Volume{Dir: t.TempDir(), ID: "test"}
+	if err := os.WriteFile(filepath.Join(v.Dir, ".wp-fleet-volume"), []byte(v.ID), 0600); err != nil {
+		t.Fatal(err)
+	}
+	write := func(text string) Object {
+		o, e := v.save(stem, 8, func(w io.Writer) error { _, e := io.WriteString(w, text); return e })
+		if e != nil {
+			t.Fatal(e)
+		}
+		return o
+	}
+	first, second := write("one"), write("two")
+	b, e := os.ReadFile(filepath.Join(v.Dir, first.Ref))
+	if e != nil || first.Ref != stem+".tar.gz.age" || first.Ref == second.Ref || string(b) != "one" {
+		t.Fatal(first, second, e)
 	}
 }

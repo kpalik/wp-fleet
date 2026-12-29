@@ -26,3 +26,9 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 .question:hover+.tip,.question:focus-visible+.tip,.fieldWrap.show>.tip{display:block}
 .hint{font-size:14px;line-height:1.55;color:#425971;margin:6px 0 18px}#choices{padding:4px 16px;background:#f2f7fa;border-radius:12px}#choices label{overflow-wrap:anywhere}
 #policy h2,#guide h2{font-size:19px;margin-top:24px}#manualComponents,#guide details{padding:14px 0;border-bottom:1px solid #dfe9ef;margin-bottom:12px}#guide p{max-width:76ch}#feedData{font-weight:550;color:#265065}
+#archives td:nth-child(5),#archives td:nth-child(2){white-space:normal;overflow-wrap:anywhere;min-width:145px}#archives td:nth-child(5){font-family:monospace}
+#restoreGuide{margin-top:24px;padding-top:16px;border-top:1px solid #dfe9ef;overflow-wrap:anywhere}
+#restoreGuide details{margin:18px 0;padding:16px;background:#eff4f8;border-radius:10px}
+#restoreGuide pre{padding:16px;background:#122d41;color:#f5fbff;border-radius:10px;font:14px/1.6 monospace;user-select:all}
+#restoreGuide h2{font-size:20px}#restoreGuide p{max-width:90ch}
+#clientVersion{display:inline-block;vertical-align:middle;font:600 13px/1.5 system-ui,sans-serif;letter-spacing:.02em;border:1px solid #427078;background:#193e4b;color:#b8f5e1;border-radius:20px;margin-left:8px;padding:3px 11px}

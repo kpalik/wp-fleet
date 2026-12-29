@@ -1,6 +1,7 @@
 services:
   server:
     environment:
+      FLEET_BACKUP_DIR: ${FLEET_BACKUP_DIR:?Set FLEET_BACKUP_DIR}
       FLEET_STORAGE_ID: ${FLEET_STORAGE_ID:?Set FLEET_STORAGE_ID}
     volumes:
       - type: bind

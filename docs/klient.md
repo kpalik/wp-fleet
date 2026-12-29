@@ -23,6 +23,12 @@ Przy przejściu z 012 pobierz paczkę 013 jeden raz. Zachowaj stary folder opera
 
 Aktualizator pobiera manifest i pliki przez HTTPS z kpalik/wp-fleet. Porównuje SHA-256 z manifestem z tego samego repozytorium. Nie ma niezależnego podpisu wydania. Zaakceptowany klient ma dostęp do profilu operatora. Potwierdzaj wydania tylko jeśli ufasz repozytorium.
 
+### Wersja klienta i wymiana paczki startowej
+
+Od 016 numer przy logo pochodzi z manifestu uruchomionego klienta. Najedź na numer, aby sprawdzić źródło. Windows zachowuje lokalną paczkę startową i przechowuje zaakceptowane aktualizacje w wolumenie wp-fleet-client-updates. Przykładowo 013 w plikach na dysku i 016 przy logo oznacza działanie 016. Polecenie client.cmd lokalnie celowo pomija aktualizacje. Samodzielna budowa z plików przez Compose również może ominąć aktualizacje.
+
+Jeśli chcesz wymienić paczkę startową, zamknij panel, rozpakuj nowy ZIP do osobnego katalogu, skopiuj katalog operator-backups i uruchom nowy client.cmd w tym samym silniku Docker. Sprawdź wersję i dostęp do profilu przed usunięciem starych plików. Jeżeli kreator proponuje nowe parowanie, przerwij i sprawdź kontekst Dockera. Zachowaj wolumeny wp-fleet-operator i wp-fleet-client-updates.
+
 ### Katalogi do skanowania
 
 Zaloguj się przez SSH na hosting WordPressa, przejdź do katalogu witryny lub katalogu nadrzędnego i wykonaj `pwd -P`. Wklej wynik, np. `/home/login/domains`. Przy kilku lokalizacjach użyj `/home/login/domains|/srv/www`. Dozwolone jest do 12 pełnych ścieżek bez gwiazdek i tyldy. Nie wskazuj katalogu instalacji WP Fleet na VPS.
@@ -88,13 +94,15 @@ Skopiuj wskazany plik .wpfleet poza komputer. Kopie sprzed wygenerowania klucza 
 
 ### Awaryjny eksport do narzędzia age
 
-Eksport przydaje się wyłącznie przy ręcznym odtwarzaniu archiwum. Użyj zaufanego komputera i folderu poza synchronizacją chmurową. Zatrzymaj panel. Poniższe polecenie wymaga **plików z paczki 014 lub nowszej na dysku**. Wersja pobrana automatycznie do wolumenu 013 nie zmienia lokalnego kodu źródłowego.
+Zatrzymaj klienta, uruchom client.cmd lub sh client.sh w wersji 016 lub nowszej i przy pytaniu o zmianę konfiguracji wpisz **K**. Potwierdź przez **EKSPORT**, podaj hasło profilu bazy i odczytaj wynik. Nie trzeba łączyć się z VPS. Plik operator-backups/fleet-restore.key zawiera **jawny klucz prywatny**. Klient nie nadpisze istniejącego pliku. Zabezpiecz folder przed współdzieleniem i synchronizacją chmurową. W Linuksie właścicielem może być użytkownik kontenera o UID 10001. Nie nadawaj publicznych praw odczytu.
 
-```sh
-docker compose -f compose.client.yaml run --build --rm --no-deps --entrypoint python3 panel -B /app/recovery.py export-age
-```
+## Rozpakowanie kopii
 
-Po potwierdzeniu EKSPORT i wpisaniu hasła profilu powstanie **jawny** plik operator-backups/fleet-restore.key. Polecenie nie nadpisze istniejącego pliku. Użyj go z `age -d -i operator-backups/fleet-restore.key -o backup.tar.gz backup.tar.gz.age`. Zabezpiecz odszyfrowane dane i usuń roboczy klucz po użyciu.
+1. Po aktualizacji serwera otwórz **Kopie** lub **Witryny → Szczegóły → Zapisane kopie**. Wybierz **Jak rozpakować?** przy archiwum. Nazwa, katalog i suma SHA-256 pochodzą z VPS. Starsze nazwy też działają. Przy niestandardowej ścieżce bez polecenia cd otwórz najpierw właściwy katalog.
+2. Przygotuj pasujący klucz prywatny. Na Windows zainstaluj age przez `winget install --id FiloSottile.age`. Po eksporcie w nowym PowerShell z katalogu klienta wykonaj `age -p -o fleet-restore.key.age .\operator-backups\fleet-restore.key`. Wybierz osobne silne hasło. Prześlij przez SFTP tylko chroniony hasłem plik fleet-restore.key.age do katalogu domowego na zaufanym Linuksie. Nie przesyłaj profilu operatora. [Dokumentacja age](https://man.archlinux.org/man/age.1.en) opisuje obsługę plików kluczy chronionych hasłem.
+3. Na Ubuntu zainstaluj `sudo apt update && sudo apt install age tar gzip`. Użyj konta z odczytem kopii i prawem zapisu do katalogu docelowego. W Bash wklej blok z panelu. Domyślna opcja zapisuje dane do nowego prywatnego katalogu odczyt.*. Przy błędzie odrzuć częściowy wynik. Opcja listy wyświetla zawartość bez wypakowywania plików.
+4. Jeżeli chcesz jedynie zdjąć szyfrowanie, wybierz blok tworzący .tar.gz. Pobierz wynik przez SFTP, otwórz w 7-Zip lub rozpakuj przez tar.exe do pustego katalogu. Możesz też pobrać oryginał .age i odszyfrować lokalnie, zachowując klucz poza VPS.
+5. Pliki witryny będą w files/ lub uploads/. [Opis części SQL](storage.md) wyjaśnia ich łączenie. Rozpakowanie nie importuje bazy. Usuń robocze pliki jawne po zakończeniu i zachowaj zabezpieczoną kopię klucza.
 
 ## Automatyczna kopia i przeniesienie profilu
 

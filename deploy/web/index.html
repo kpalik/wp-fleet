@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WP Fleet · Panel operatora</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><strong>WP Fleet</strong><span id="status">Panel lokalny</span><button hidden id="refresh">Odśwież</button><button hidden id="lock">Zablokuj</button></header>
+<body><header><strong>WP Fleet <span id="clientVersion" title="{{client_source}}">{{client_label}}</span></strong><span id="status">Panel lokalny</span><button hidden id="refresh">Odśwież</button><button hidden id="lock">Zablokuj</button></header>
 <main>
 <p role="alert" hidden id="error"></p>
 <details id="maintenance" hidden>
@@ -14,9 +14,36 @@
 <label>Kod sesji z terminala<input required type="password" autocomplete="off" name="code"></label><button>Połącz</button></form>
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
-<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
+<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="archives">Kopie</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
 <section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij liczbę w kolumnie Dostępne, aby zobaczyć wersje i daty sprawdzenia przez WordPress.</p></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
+<section hidden id="archives"><button id="archiveBack" class="secondary" hidden>Wróć do witryny</button>
+<h1>Kopie zapasowe</h1><p id="archiveScope"></p>
+<p>Lista z bazy WP Fleet. Nazwy nowych plików zawierają czas UTC (Z) i numer zadania. Sprawdź dostępność pliku na dysku przed odtworzeniem.</p>
+<div></div><button hidden id="archiveOlder">Pokaż starsze</button>
+<article hidden id="restoreGuide">
+<button id="closeGuide" class="secondary">Wróć do listy</button>
+<h2 id="restoreName"></h2><p id="restorePath"></p>
+<p>Skopiuj wybrany blok do terminala. Panel nie wykonuje tych poleceń. Użyj zaufanej maszyny i konta z dostępem do pliku. Zadbaj o miejsce na wynik. Pliki zawierają dane klientów i mogą zawierać hasła.</p>
+<details><summary>Jak przygotować klucz prywatny age?</summary>
+<p>Potrzebujesz klucza użytego do tej kopii. Jeśli masz własny klucz, podaj jego ścieżkę w wierszu key. Dla pary wygenerowanej w panelu zapisz tę instrukcję i zatrzymaj klienta. Uruchom client.cmd lub sh client.sh w wersji 016 lub nowszej. Przy pytaniu o zmianę konfiguracji wpisz K i naciśnij Enter. Wpisz EKSPORT i podaj hasło profilu bazy. W operator-backups powstanie jawny fleet-restore.key. Chroń ten plik. Jeśli korzystasz z Linuksa na VPS, zainstaluj age na Windows (winget install --id FiloSottile.age), otwórz nowy PowerShell i zaszyfruj klucz osobnym, silnym hasłem.</p>
+<pre id="encryptKey">age -p -o fleet-restore.key.age .\operator-backups\fleet-restore.key</pre>
+<button data-copy="encryptKey">Kopiuj polecenia</button>
+<p>Prześlij przez SFTP wyłącznie fleet-restore.key.age do katalogu domowego konta na zaufanym Linuksie. Nie wysyłaj profilu .wpfleet. Po pracy usuń tymczasowe kopie klucza, zachowując zabezpieczony oryginał. Jeśli nie ufasz VPS, odszyfruj lokalnie.</p></details>
+<h2>Ubuntu · rozpakuj do nowego katalogu</h2>
+<p>W razie potrzeby zainstaluj narzędzia poleceniem <code>sudo apt update &amp;&amp; sudo apt install age tar gzip</code>. W Bash sprawdź ścieżkę klucza i wklej cały blok. Polecenia weryfikują SHA-256 i tworzą osobny katalog odczyt.* obok kopii. Nie importują bazy ani nie zmieniają witryny. Po błędzie nie używaj częściowych wyników.</p>
+<pre id="linuxExtract"></pre><button data-copy="linuxExtract">Kopiuj polecenia</button>
+<p>W database/ znajdziesz dump.sql lub ponumerowane części dump.sql.part-*. Pliki witryny są w files/ lub uploads/. Części SQL przed importem wymagają sprawdzenia ciągłości i połączenia w kolejności nazw.</p>
+<details><summary>Ubuntu · pokaż tylko listę plików</summary><pre id="linuxList"></pre><button data-copy="linuxList">Kopiuj polecenia</button></details>
+<details><summary>Ubuntu · odszyfruj i pobierz tar.gz na Windows</summary>
+<p>Na Linuksie wykonaj poniższy blok. Pobrany wynik będzie pozbawiony szyfrowania.</p>
+<pre id="linuxDecrypt"></pre><button data-copy="linuxDecrypt">Kopiuj polecenia</button>
+<p>Przez SFTP, np. w MobaXterm, pobierz wypisany plik .tar.gz. Po potwierdzeniu pobrania usuń jego jawną kopię z VPS. Na Windows otwórz plik w 7-Zip lub użyj polecenia PowerShell na końcu instrukcji.</p></details>
+<details><summary>Windows · odszyfruj lokalnie bez przesyłania klucza na VPS</summary>
+<p>Pobierz zaszyfrowane archiwum przez SFTP. W PowerShell w katalogu pobranego pliku umieść także właściwy fleet-restore.key. Zainstaluj age poleceniem <code>winget install --id FiloSottile.age</code> i otwórz terminal ponownie. Po udanym odszyfrowaniu przejdź do rozpakowania.</p>
+<pre id="winDecrypt"></pre><button data-copy="winDecrypt">Kopiuj polecenia</button></details>
+<details><summary>Windows · rozpakuj tar.gz w PowerShell</summary><pre id="winExtract"></pre><button data-copy="winExtract">Kopiuj polecenia</button></details>
+</article></section>
 <section hidden id="history"><h1>Historia operacji</h1><p>Od najnowszych zdarzeń. Numer zadania znajdziesz też w kolejce.</p><div></div><button hidden id="older">Pokaż starsze</button></section>
 <section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
 <section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz i indeks</button></form></section>
@@ -63,7 +90,7 @@
 <button>Zapisz i zleć skan</button></form></section>
 <section hidden id="details"><button id="backSites" class="secondary">← Wróć do witryn</button>
 <h1 id="detailTitle">Szczegóły witryny</h1><p id="detailPath"></p>
-<div class="tools"><button id="checkSite">Sprawdź aktualizacje</button><button id="detailUpdate">Aktualizuj teraz</button><button id="detailBackup">Kopia teraz</button><button class="secondary" id="detailPlan">Edytuj plan</button></div>
+<div class="tools"><button id="checkSite">Sprawdź aktualizacje</button><button id="detailUpdate">Aktualizuj teraz</button><button id="detailBackup">Kopia teraz</button><button id="detailArchives" class="secondary">Zapisane kopie</button><button class="secondary" id="detailPlan">Edytuj plan</button></div>
 <output id="checkResult" role="status"></output><pre id="detailUpdates"></pre>
 <details><summary>Administratorzy i wszystkie zainstalowane komponenty</summary><pre id="detailInfo"></pre></details></section>
 <section hidden id="plan"><button id="backPlan" class="secondary">← Szczegóły witryny</button><h1 id="planTitle">Plan witryny</h1><p id="site"></p><pre id="available"></pre>

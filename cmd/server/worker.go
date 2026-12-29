@@ -47,6 +47,20 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	var err error
 	switch r.URL.Path {
+	case "/v1/backups":
+		before, e1 := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+		site, e2 := strconv.ParseInt(r.URL.Query().Get("site"), 10, 64)
+		if e1 != nil || e2 != nil || before < 0 || site < 0 {
+			w.WriteHeader(400)
+			return
+		}
+		rows, e := a.store.Archives(before, site)
+		if e != nil {
+			w.WriteHeader(500)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"folder": os.Getenv("FLEET_BACKUP_DIR"), "rows": rows})
+		return
 	case "/v1/history":
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		raw, err = a.store.History(before)

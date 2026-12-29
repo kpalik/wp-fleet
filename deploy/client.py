@@ -19,7 +19,11 @@ import shlex
 
 HOST = "127.0.0.1:18765"
 ALIAS = "fleet-control"
-WEB = Path(__file__).parent / "web"
+BUNDLE = Path(__file__).resolve().parent
+WEB = BUNDLE / "web"
+CLIENT_VERSION = int(json.loads((BUNDLE / "client-release.json").read_bytes())["version"])
+CLIENT_LABEL = f"Klient {CLIENT_VERSION:03}"
+CLIENT_SOURCE = "Aktualizacja z wolumenu Docker" if BUNDLE.parent == Path("/updates") else "Wersja z paczki startowej"
 
 
 def connection_info(line):
@@ -56,7 +60,14 @@ def configure(folder):
     modify=not config.exists()
     if not modify:
         print("Zapisany katalog VPS:", directory or "do ustalenia")
-        if input("Zmienić konfigurację WP Fleet? [t/N] ").strip().lower()=="t":
+        print("K – eksport prywatnego klucza age bez połączenia z VPS. Enter – uruchom panel.")
+        mode=input("Zmienić konfigurację WP Fleet? [t/N] lub K dla eksportu: ").strip().lower()
+        if mode=="k":
+            import recovery
+            ok=recovery.export_prompt(folder.parent)
+            input("Naciśnij Enter, aby zakończyć.")
+            raise SystemExit(0 if ok else 1)
+        if mode=="t":
             choice=input("1 – katalog, 2 – dane SSH, 3 – oba [1]: ").strip() or "1"
             if choice not in ("1","2","3"):
                 raise ValueError("Niepoprawny wybór.")
@@ -231,7 +242,10 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
             page={"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}.get(self.path)
             if not page:
                 return self.send(404)
-            self.send(200,(WEB/page[0]).read_bytes(),page[1])
+            content=(WEB/page[0]).read_bytes()
+            if page[0]=="index.html":
+                content=content.replace(b"{{client_label}}",CLIENT_LABEL.encode()).replace(b"{{client_source}}",CLIENT_SOURCE.encode())
+            self.send(200,content,page[1])
 
         def do_POST(self):
             if (self.headers.get("Host")!=HOST or self.headers.get("Origin")!="http://"+HOST
@@ -245,7 +259,7 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
                 action=self.path[1:]
                 if action in ("sites","hosts","queue","session","profiles","wordfence"):
                     value=api("GET",action)
-                elif re.fullmatch(r"(?:details|execution)\?id=[1-9][0-9]*|history\?before=[0-9]{1,19}",action):
+                elif re.fullmatch(r"(?:details|execution)\?id=[1-9][0-9]*|history\?before=[0-9]{1,19}|backups\?before=[0-9]{1,19}&site=[0-9]{1,19}",action):
                     value=api("GET",action)
                 elif action in ("version","upgrade") and update:
                     value=update(action,body)

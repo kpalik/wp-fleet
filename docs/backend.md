@@ -56,3 +56,7 @@ Po odblokowaniu bazy GET /v1/history?before=0 zwraca do 100 zdarzeń malejąco w
 ## Sprawdzenie wersji (015)
 
 POST /v1/manual z action inventory wymaga site_id, version i request_id. Używa tych samych zabezpieczeń hosta i skanu co kopia, bez klucza age i zgody na zmiany. Dotyczy też Bedrock. Zadanie przez SSH i WP-CLI wywołuje kontrole WordPressa, po czym aktualizuje runtime witryny. Dostęp do Wordfence jest odrębną operacją. Przerwane sprawdzanie jest anulowane przy odzyskaniu sesji.
+
+## Katalog kopii (016)
+
+GET /v1/backups?before=0&site=0 zwraca folder magazynu na hoście z FLEET_BACKUP_DIR i do 100 niewygasłych wpisów rows z SHA-256. Dodatnie site ogranicza wyniki do jednej witryny. Ustaw before na ostatnie id, aby pobrać starsze wpisy. Lista pochodzi z SQLCipher. Dostęp wymaga odblokowania. API nie zwraca klucza prywatnego ani odszyfrowanej treści.

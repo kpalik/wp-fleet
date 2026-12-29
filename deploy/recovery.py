@@ -205,13 +205,31 @@ def export_age(home,password):
         file.write(identity+"\n")
 
 
+def export_prompt(home):
+    if not (home/"profile/age.bin").is_file():
+        print("Brak klucza age w tym profilu. Sprawdź kopię .wpfleet z urządzenia, na którym wygenerowano klucz, lub użyj własnego klucza prywatnego.")
+        return False
+    if (DEST/"fleet-restore.key").exists():
+        print("Plik operator-backups/fleet-restore.key już istnieje. Nie został nadpisany.")
+        return False
+    if input("Zapisać jawny klucz prywatny w operator-backups/fleet-restore.key? Wpisz EKSPORT: ")!="EKSPORT":
+        print("Anulowano eksport.")
+        return False
+    try:
+        export_age(home,getpass("Hasło profilu bazy: ").encode())
+    except (ValueError,InvalidToken):
+        print("Błędne hasło profilu lub uszkodzone dane klucza age.")
+        return False
+    except OSError:
+        print("Nie udało się zapisać klucza. Sprawdź uprawnienia, miejsce i nazwę pliku w operator-backups.")
+        return False
+    print("Zapisano operator-backups/fleet-restore.key. Zabezpiecz ten plik i usuń roboczą kopię po odtworzeniu.")
+    return True
+
+
 if __name__=="__main__":
     import sys
     os.umask(0o077)
-    if sys.argv[1:]!=["export-age"] or input("Zapisać jawny klucz prywatny w operator-backups/fleet-restore.key? Wpisz EKSPORT: ")!="EKSPORT":
-        raise SystemExit(1)
-    try:
-        export_age(Path.home(),getpass("Hasło profilu: ").encode())
-    except (OSError,ValueError,InvalidToken):
-        raise SystemExit("Sprawdź profil, hasło i brak istniejącego fleet-restore.key.")
-    print("Zabezpiecz fleet-restore.key i usuń roboczą kopię po odtworzeniu.")
+    if sys.argv[1:]!=["export-age"]:
+        raise SystemExit("Użycie: recovery.py export-age")
+    raise SystemExit(0 if export_prompt(Path.home()) else 1)

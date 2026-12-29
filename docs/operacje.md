@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 016 wymaga czytelnych nazw kopii i obsługi wcześniejszych archiwów, domyślnej instrukcji rozpakowania na Ubuntu, wariantu pobrania odszyfrowanego tar.gz na Windows oraz eksportu age z działającej wersji klienta. Numer klienta ma być widoczny przy logo.
+
 Wersja 015 wymaga trwałości indeksu po odblokowaniu oraz po nieudanej ręcznej próbie. Każde pole ma instrukcję pod znakiem zapytania. Pomoc zbiera terminy i reguły. Ze szczegółów witryny można wrócić, sprawdzić wersje, wykonać kopię i dla klasycznej instalacji uruchomić aktualizację. Elementy do zmiany wybiera się z listy.
 
 Wersja 014 wymaga lokalnej generacji domyślnej pary age, szyfrowanej kopii klucza i odtwarzania na drugim urządzeniu. Zachowujemy odbiorców istniejących planów. Lista witryn pokazuje aktualizacje zgłaszane przez WordPress. Dostęp do Wordfence wymaga jawnego potwierdzenia każdego pobrania. Status zapisu tokenu i wynik pobrania mają być rozróżnialne, w tym po HTTP 429.

@@ -36,7 +36,7 @@ launch_server(){
     --mount "type=volume,source=$volume,target=/data" \
     --mount "type=bind,source=$tls,target=/tls,readonly" \
     --mount "type=bind,source=$storage,target=/backups" \
-    -e "FLEET_STORAGE_ID=$id" -e "FLEET_SESSION_HOURS=$hours" "$image" >/dev/null
+    -e "FLEET_BACKUP_DIR=$storage" -e "FLEET_STORAGE_ID=$id" -e "FLEET_SESSION_HOURS=$hours" "$image" >/dev/null
 }
 
 start(){

@@ -71,9 +71,9 @@ func (s *Store) Enqueue() error {
 }
 
 type Work struct {
-	ID, Site, Version                                       int64
-	Actor, Action, Layout, Path, WP, PHP, Launcher, Profile string
-	Host                                                    Monitor
+	ID, Site, Version                                             int64
+	Actor, Action, Layout, Path, WP, PHP, Launcher, Profile, Home string
+	Host                                                          Monitor
 	Execution
 }
 
@@ -82,7 +82,7 @@ func (s *Store) Claim() (Work, []byte, error) {
 	var key []byte
 	err := s.transaction(func() error {
 		raw, err := s.scalar(`SELECT json_object('id',j.id,'site',j.site_id,'version',j.policy_version,'action',j.action,'actor',j.actor,
- 'layout',s.layout,'path',s.path,'wp',s.wp_path,'php',s.php_path,'launcher',s.launcher,'profile',CASE j.action WHEN 'update' THEN 'full' ELSE x.profile END,
+ 'home',(SELECT home FROM site_details WHERE site_id=s.id),'layout',s.layout,'path',s.path,'wp',s.wp_path,'php',s.php_path,'launcher',s.launcher,'profile',CASE j.action WHEN 'update' THEN 'full' ELSE x.profile END,
  'host',json_object('id',h.id,'address',h.address,'port',h.port,'login',h.login,'host_key',h.host_key),
  'recipient',x.recipient,'health',x.health_url,'marker',x.marker,'approved',json(x.approved),'night',json(CASE x.night WHEN 1 THEN 'true' ELSE 'false' END))
  FROM jobs j JOIN sites s ON j.site_id=s.id JOIN hosts h ON s.host_id=h.id JOIN run_settings x ON x.job_id=j.id
@@ -143,5 +143,15 @@ func (s *Store) Queue() (json.RawMessage, error) {
 	v, e := s.scalar(`SELECT json_group_array(json_object('id',id,'path',path,'actor',actor,'action',action,'status',status,'due',due_at,'code',code,'object',object_ref))
  FROM (SELECT j.*,s.path,(SELECT code FROM events WHERE job_id=j.id ORDER BY id DESC LIMIT 1) AS code,
  (SELECT object_ref FROM backups WHERE job_id=j.id LIMIT 1) AS object_ref FROM jobs j JOIN sites s ON j.site_id=s.id ORDER BY j.id DESC LIMIT 100)`)
+	return json.RawMessage(v), e
+}
+
+func (s *Store) Archives(before, site int64) (json.RawMessage, error) {
+	v, e := s.scalar(fmt.Sprintf(`SELECT json_group_array(json_object(
+ 'id',b.id,'job',b.job_id,'site',b.site_id,'home',d.home,'path',s.path,
+ 'object',b.object_ref,'created',b.created_at,'bytes',b.bytes,'sha256',b.sha256,
+ 'profile',b.profile_name,'scope',b.scope,'action',j.action))
+ FROM (SELECT * FROM backups WHERE expired_at IS NULL AND (%d=0 OR id<%d) AND (%d=0 OR site_id=%d) ORDER BY id DESC LIMIT 100) b
+ JOIN jobs j ON j.id=b.job_id JOIN sites s ON s.id=b.site_id LEFT JOIN site_details d ON d.site_id=b.site_id`, before, before, site, site))
 	return json.RawMessage(v), e
 }

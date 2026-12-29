@@ -152,7 +152,7 @@ func (j *job) save() (int64, error) {
 	defer cancel()
 	sql := &input{cmd: j.remote(ctx, j.wp()+"db export - --skip-comments --order-by-primary --single-transaction --quick --quiet")}
 	tree := &input{cmd: j.remote(ctx, tar)}
-	obj, e := j.volume.Save(c.Estimate, func(wr io.Writer) error {
+	obj, e := j.volume.SaveSite(w.Home, w.Site, w.ID, c.Estimate, func(wr io.Writer) error {
 		enc := exec.CommandContext(ctx, "age", "-r", w.Recipient)
 		enc.Stdout = wr
 		pipe, err := enc.StdinPipe()

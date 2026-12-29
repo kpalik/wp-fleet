@@ -1,5 +1,6 @@
 """Run in the disposable browser image on an isolated network."""
 import base64
+import os,hashlib,shutil,tempfile,tarfile
 import json
 import http.client
 import json
@@ -22,9 +23,14 @@ def age(action):
     if action=="age-create":
         local.update(recipient="age1"+"x"*58,snapshot="demo.wpfleet")
     return local
+store="/storage/wp-fleet"
+file_name="backup-pracownia.example-2026-12-29_01-08Z-z42.tar.gz.age"
+checksum="a"*64
 locked=True
 def mock(method,path,*args):
     global locked
+    if path.startswith("backups?"):
+        return dict(folder=store,rows=[dict(id=i,job=i,home="https://pracownia.example",created=123456,bytes=1000000,object=name,profile="full",sha256=checksum) for i,name in enumerate([file_name,"b"*32+".tar.gz.age"],1)])
     if path=="wordfence":
         if method=="PUT":feed.update(result="pending")
         return feed
@@ -99,6 +105,9 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert js("return document.querySelector('#versions').textContent.includes('Wersja aktualna')")
         click("#maintenance summary")
         click("#unlock")
+        expected=json.loads(Path("/src/deploy/client-release.json").read_bytes())["version"]
+        assert js("return $('clientVersion').innerText")==f"Klient {expected:03}"
+        print("PASS running client version badge")
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#sites tr:nth-child(2) td:nth-child(7) button")
@@ -107,7 +116,40 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         time.sleep(2)
         assert manual[-1]["action"]=="inventory" and "Sprawdzono aktualizacje" in js("return document.body.innerText")
         Path("/src/preview/details.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#detailArchives")
+        click("#archives tr:nth-child(2) button")
+        assert "/storage/wp-fleet" in js("return $('linuxExtract').textContent")
+        Path("/src/preview/archives.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#archives tr:nth-child(3) button")
+        assert "b"*32 in js("return $('linuxList').textContent")
+        click("#archiveBack")
         click("#backSites")
+        if shutil.which("age-keygen"):
+            with tempfile.TemporaryDirectory() as folder:
+                root=Path(folder)
+                store=folder
+                identity=root/"fleet-restore.key.age"
+                subprocess.run(["age-keygen","-o",identity],check=True,capture_output=True)
+                recipient=subprocess.check_output(["age-keygen","-y",identity]).strip()
+                (root/"dump.sql").write_bytes(b"fixture")
+                with tarfile.open(root/"source.tar.gz","w:gz") as archive:
+                    archive.add(root/"dump.sql",arcname="database/dump.sql")
+                subprocess.run(["age","-r",recipient,"-o",root/file_name,root/"source.tar.gz"],check=True)
+                checksum=hashlib.sha256((root/file_name).read_bytes()).hexdigest()
+                click("[data-tab=archives]")
+                click("#archives tr:nth-child(2) button")
+                def linux(block):
+                    return subprocess.run(["sh","-c",js(f"return $('{block}').textContent")],env=dict(os.environ,HOME=folder),capture_output=True,check=True)
+                assert b"database/dump.sql" in linux("linuxList").stdout
+                linux("linuxExtract")
+                assert next(root.glob("odczyt.*/database/dump.sql")).read_bytes()==b"fixture"
+                linux("linuxDecrypt")
+                assert next(root.glob("odczyt.*/*.tar.gz")).read_bytes()==(root/"source.tar.gz").read_bytes()
+                (root/file_name).write_bytes(b"damaged")
+                try:linux("linuxExtract")
+                except subprocess.CalledProcessError:pass
+                else:raise AssertionError("digest verification")
+                print("PASS Linux list, extract, decrypt and checksum rejection")
         click("[data-tab=help]")
         assert "Harmonogram" in js("return document.body.innerText")
         click("[data-tab=wordfence]")

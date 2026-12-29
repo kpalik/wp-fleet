@@ -133,6 +133,23 @@ func TestQueueWordPress(t *testing.T) {
 	if !bytes.Contains(call("GET", "history?before=0", nil), []byte("plugin:fleet-fixture")) {
 		t.Fatal("history")
 	}
+	var archives struct {
+		Rows []struct {
+			Object, SHA256 string
+			ID             int64
+		}
+	}
+	if err = json.Unmarshal(call("GET", "backups?before=0&site=1", nil), &archives); err != nil || len(archives.Rows) != 2 {
+		t.Fatal("archives", err)
+	}
+	for _, b := range archives.Rows {
+		if !strings.HasPrefix(b.Object, "backup-") || strings.HasPrefix(b.Object, "backup-site-1-") || len(b.SHA256) != 64 {
+			t.Fatal(b)
+		}
+	}
+	if !bytes.Contains(call("GET", "backups?before=2&site=0", nil), []byte(archives.Rows[1].Object)) {
+		t.Fatal("pagination")
+	}
 	q := call("GET", "queue", nil)
 	if os.Getenv("WP_FLEET_MANUAL") == "1" {
 		var all []json.RawMessage

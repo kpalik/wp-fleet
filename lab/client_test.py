@@ -169,7 +169,21 @@ for value,port in [(pin,2222),("00:"*31+"00",22)]:
         expect("Otwórz http")
         assert docker("exec",containers[-1],"cat","/home/operator/installation")==b"/home/fleet/projekty/wp-fleet"
         assert docker("exec",containers[-1],"cat","/home/operator/.ssh/control.pub")==pub
+        docker("exec","-i",containers[-1],"python3","-c","import sys,recovery;from pathlib import Path;recovery.age_settings(Path.home(),sys.stdin.buffer.read())('age-create')",data=password.encode())
         stop()
+        launch()
+        expect("[t/N]","K")
+        expect("Wpisz EKSPORT","EKSPORT")
+        expect("Hasło profilu bazy",password)
+        expect("Zapisano operator-backups/fleet-restore.key")
+        assert (exports/"fleet-restore.key").stat().st_mode & 0o077==0
+        docker("exec",containers[-1],"python3","-c","from pathlib import Path;assert Path('/recovery/fleet-restore.key').read_bytes().startswith(b'AGE-SECRET-KEY-')")
+        stop()
+        launch()
+        expect("[t/N]","k")
+        expect("Nie został nadpisany.")
+        stop()
+        print("PASS K export from restored operator profile without SSH, refuses overwrite")
         draft_test="""from pathlib import Path
 import drafts,json,tempfile
 with tempfile.TemporaryDirectory() as folder:

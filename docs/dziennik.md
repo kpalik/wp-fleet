@@ -95,3 +95,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Migracja 011 dodaje trwały indeks Wordfence w SQLCipher i ręczne sprawdzanie wersji. Ręczne pobieranie indeksu pozostaje jedynym kontaktem z API Wordfence.
 - Dodano szczegóły z operacjami, wybór elementów, instrukcje testu strony, pomoc przy polach i słownik.
 - Docker Sandbox obejmował test odblokowania z dawnym indeksem, zachowanie danych po 429, mTLS, migracje, sprawdzenie wersji przez SSH w testowym WordPressie, kopie i odtworzenie. Chromium sprawdza podpowiedzi i przepływ ze szczegółów. Usługi aktualizacyjne w laboratorium były symulowane.
+
+## Pilotaż 016
+
+- Dodano katalog kopii, czytelne nazwy, instrukcje rozpakowania i weryfikację SHA-256 w poleceniach. Baza pozostaje w wersji 011.
+- Eksport age przez K korzysta z uruchomionego klienta. Numer przy logo pokazuje wersję z aktywnego manifestu. Starsza paczka startowa może pozostać na dysku.
+- W Docker Sandbox zweryfikowano kolizje nazw, instalację i aktualizację serwera, WordPress przez SSH i odtworzenie, przejście klienta 013 → 016, ekran Chromium oraz eksport na testowym profilu. Wykonano wygenerowane polecenia listy, odszyfrowania i ekstrakcji na Linuksie z age i GNU tar oraz test odrzucenia uszkodzonej kopii. Nie uruchamiano poleceń na rzeczywistym VPS ani natywnego klienta Windows.

@@ -5,11 +5,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type Volume struct {
@@ -42,9 +46,30 @@ type Object struct {
 	Bytes       int64
 }
 
+var safeHost = regexp.MustCompile("^[a-z0-9][a-z0-9.-]{0,159}$")
+
+func archiveStem(home string, site, job int64, at time.Time) string {
+	domain := fmt.Sprintf("site-%d", site)
+	if u, e := url.Parse(home); e == nil && (u.Scheme == "http" || u.Scheme == "https") && u.User == nil {
+		host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+		if safeHost.MatchString(host) && !strings.Contains(host, "..") {
+			domain = host
+		}
+	}
+	return fmt.Sprintf("backup-%s-%s-z%d", domain, at.UTC().Format("2006-01-02_15-04Z"), job)
+}
+
+func (v Volume) SaveSite(home string, site, job int64, estimate uint64, produce func(io.Writer) error) (Object, error) {
+	return v.save(archiveStem(home, site, job, time.Now()), estimate, produce)
+}
+
 // Save accepts ciphertext only. The producer must report failure of SSH,
 // archiving and encryption, including errors from finalization.
 func (v Volume) Save(estimate uint64, produce func(io.Writer) error) (Object, error) {
+	return v.save("", estimate, produce)
+}
+
+func (v Volume) save(stem string, estimate uint64, produce func(io.Writer) error) (Object, error) {
 	var zero Object
 	free, err := v.Free()
 	if err != nil {
@@ -57,9 +82,12 @@ func (v Volume) Save(estimate uint64, produce func(io.Writer) error) (Object, er
 	if _, err = rand.Read(id[:]); err != nil {
 		return zero, err
 	}
-	ref := hex.EncodeToString(id[:]) + ".tar.gz.age"
-	dest := filepath.Join(v.Dir, ref)
-	tmp := dest + ".partial"
+	nonce := hex.EncodeToString(id[:])
+	if stem == "" {
+		stem = nonce
+	}
+	ref := stem + ".tar.gz.age"
+	tmp := filepath.Join(v.Dir, nonce+".partial")
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return zero, err
@@ -93,8 +121,16 @@ func (v Volume) Save(estimate uint64, produce func(io.Writer) error) (Object, er
 	if _, err = v.Free(); err != nil {
 		return zero, err
 	}
-	if err = os.Rename(tmp, dest); err != nil {
-		return zero, err
+	// Publish the verified inode without replacing an earlier backup. On
+	// mounts without hard links, retain the random suffix for uniqueness.
+	if err = os.Link(tmp, filepath.Join(v.Dir, ref)); err != nil {
+		if !os.IsExist(err) && !errors.Is(err, syscall.EOPNOTSUPP) && !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.ENOSYS) {
+			return zero, err
+		}
+		ref = stem + "-" + nonce + ".tar.gz.age"
+		if err = os.Rename(tmp, filepath.Join(v.Dir, ref)); err != nil {
+			return zero, err
+		}
 	}
 	return Object{ref, hex.EncodeToString(h.Sum(nil)), n}, nil
 }
