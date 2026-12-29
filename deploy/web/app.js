@@ -30,9 +30,9 @@ function tab(id) {
   document.querySelectorAll('#workspace section').forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));
 }
-document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{if(b.dataset.tab==='archives')return browseArchives();tab(b.dataset.tab);if(b.dataset.tab==='history')await historyPage();}));
+document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{if(b.dataset.tab==='archives')return browseArchives();tab(b.dataset.tab);if(b.dataset.tab==='history')await historyPage();if(['sites','queue'].includes(b.dataset.tab))await pollUpdates();}));
 function table(id, titles, data) {
-  const out=$(id).querySelector('div');
+  const out=$(id).querySelector(':scope > div');
   out.replaceChildren();
   if (!data.length) {out.textContent=id==='sites'?'Brak witryn. Dodaj serwer i odśwież po zakończeniu skanu.':id==='queue'?'Nie ma jeszcze zadań. Skanowanie zobaczysz w Historii. W Witrynach wybierz Szczegóły, aby uruchomić kopię lub włączyć harmonogram.':'Brak wpisów.';return;}
   const t=document.createElement('table');
@@ -56,7 +56,7 @@ function actions(site) {
   }
   return box;
 }
-let feedTimer, feedSerial=0;
+let previousIndex,feedTimer, feedSerial=0;
 async function feedStatus(){
   clearTimeout(feedTimer);
   const serial=++feedSerial;
@@ -76,6 +76,10 @@ async function feedStatus(){
   $('syncFeed').disabled=!wf.manual_only||!result||wf.running;
   $('saveToken').disabled=!wf.manual_only||wf.running;
   $('forget').disabled=!result;
+  if(!wf.running&&!$('workspace').hidden&&wf.index_at!==previousIndex){
+    if(previousIndex!==undefined)await pollUpdates();
+    previousIndex=wf.index_at;
+  }
   $('feedMode').textContent=wf.manual_only?'Tylko ręcznie. Zapis klucza i odświeżanie panelu nie wysyłają zapytań do Wordfence.':'Uwaga! Starsza wersja VPS pobiera dane automatycznie. Zaktualizuj serwer. Aby zatrzymać pobieranie wcześniej, usuń klucz lub zablokuj bazę.';
   $('feed').textContent=wf.running?'Pobieranie danych z Wordfence…':!result?'Brak zapisanego klucza.':
     (messages[result]||'Wynik pobrania · '+result)+(wf.checked?' · '+date(wf.checked):'');
@@ -99,18 +103,82 @@ function updates(s){
   const list=s.runtime?.components;
   return Array.isArray(list)&&list.length?list.filter(c=>c.available&&c.available!==c.version):null;
 }
-function updateCount(s){
-  const list=updates(s);
-  if(!list)return 'Brak danych';
-  const times=s.runtime.checked;
-  const recent=s.state==='active'&&s.host_state==='verified'&&s.last_seen>Date.now()/1000-7200&&
-    ['core','plugins','themes'].every(k=>times?.[k]>Date.now()/1000-86400);
-  const button=document.createElement('button');
-  button.textContent=(list.length?String(list.length):recent?'0':'Brak potw.')+(recent?'':' *');
-  button.title='Pokaż wersje i daty sprawdzenia';
-  on(button,()=>details(s));
-  return button;
+function currentScan(s){
+ const times=s.runtime?.checked;
+ return !s.runtime?.refresh_failed&&s.state==='active'&&s.host_state==='verified'&&s.last_seen>Date.now()/1000-7200&&
+   ['core','plugins','themes'].every(k=>times?.[k]>Date.now()/1000-86400);
 }
+const critical=c=>typeof c.cvss==='number'&&c.cvss>=9&&c.cvss<=10;
+function siteState(s){
+ const list=updates(s);
+ return list?.some(critical)?'critical':list?.length?'pending':list&&currentScan(s)?'clean':'uncertain';
+}
+function updateCount(s){
+ const list=updates(s),state=siteState(s);
+ const button=document.createElement('button');
+ button.className='severity '+state;
+ button.textContent=({critical:'Krytyczne · '+(list?.filter(critical).length||0)+' z '+list?.length,pending:'Dostępne · '+list?.length,clean:'Aktualna',uncertain:'Brak potwierdzenia'})[state]+(list?.length&&!currentScan(s)?' *':'');
+ button.title='Pokaż wersje i daty sprawdzenia';
+ on(button,()=>details(s));
+ return button;
+}
+function renderComponents(s){
+ const items=Array.isArray(s.runtime?.components)?s.runtime.components:[];
+ const rank=c=>c.available&&c.available!==c.version?(critical(c)?0:1):2;
+ const sorted=[...items].sort((a,b)=>rank(a)-rank(b)||String(a.slug).localeCompare(String(b.slug),'pl'));
+ const times=s.runtime?.checked;
+ $('detailUpdates').textContent=(s.runtime?.refresh_failed?'Ostatnie sprawdzenie po aktualizacji nie powiodło się. Pokazano wcześniejsze dane. ':!currentScan(s)?'Dane niepełne lub starsze. ':'')+
+   'Ostatnie sprawdzenie przez WordPress · rdzeń '+date(times?.core)+' · wtyczki '+date(times?.plugins)+' · motywy '+date(times?.themes);
+ table('components',['Element','Rodzaj','Zainstalowana','Dostępna','Stan','Wordfence'],sorted.map(c=>{
+   const level=rank(c),tag=document.createElement('span');
+   const recent=currentScan(s);
+   tag.className='severity '+(level===0?'critical':level===1?'pending':recent?'clean':'uncertain');
+   tag.textContent=level===0?'Krytyczna':level===1?'Do aktualizacji':recent?'Bez zmian':'Brak potwierdzenia';
+   return [c.type==='core'?'WordPress':c.slug,({core:'Rdzeń',plugin:'Wtyczka',theme:'Motyw'})[c.type]||c.type,c.version,level===2?'—':c.available,tag,
+     level<2&&typeof c.cvss==='number'?['CVSS '+c.cvss.toFixed(1),c.cve].filter(Boolean).join(' · '):'—'];
+ }));
+ if(!items.length)$('components').querySelector('div').textContent='Brak danych. Wybierz Sprawdź aktualizacje.';
+}
+function paintSites(sites){
+ knownSites=sites;
+ const states=sites.map(siteState);
+ const dot=$('updateDot'),critical=states.includes('critical');
+ dot.hidden=!critical&&!states.includes('pending');
+ dot.className=critical?'critical':'pending';
+ dot.title=critical?'Są aktualizacje krytyczne':'Są dostępne aktualizacje';
+ dot.setAttribute('aria-label',dot.title);
+ table('sites',['Witryna','WP','PHP WWW','PHP CLI','Kopia','Automat WP','Aktualizacje','Operacje'],sites.map(s=>[
+   s.home||s.path,s.wp_version,s.runtime?.php_web?.version,s.runtime?.php_cli,s.backup?s.backup_hours+' h':'—',
+   s.layout==='bedrock'?'Bedrock':s.update?'Tak':'—',updateCount(s),actions(s)]));
+ $('sites').querySelectorAll('tr:not(:first-child)').forEach((row,i)=>row.className=states[i]);
+ if(!$('details').hidden&&detailSite&&!$('checkSite').disabled){
+    const current=sites.find(s=>s.id===detailSite.id);
+    if(current){detailSite=current;renderComponents(current);}
+ }
+}
+function paintQueue(rows){
+ table('queue',['ID','Źródło','Ścieżka','Operacja','Stan','Termin','Wynik','Archiwum'],rows.map(j=>[
+   j.id,originLabel(j.actor),j.path,kindNames[j.action]||j.action,j.status,date(j.due),j.code?.endsWith('_refresh_failed')?j.code+' · Nie udało się odświeżyć wersji':j.code,j.object]));
+}
+let pollPending=false,siteRevision=0;
+async function pollUpdates(){
+ if(pollPending||document.hidden||$('workspace').hidden)return;
+ const rev=siteRevision;
+ pollPending=true;
+ try{
+   const sites=await api('sites');
+   if(rev!==siteRevision||$('workspace').hidden)return;
+   if(JSON.stringify(sites)!==JSON.stringify(knownSites))paintSites(sites);
+   if(!$('queue').hidden){
+     const rows=await api('queue');
+     if(rev===siteRevision&&!$('workspace').hidden)paintQueue(rows);
+   }
+ }catch{/* Explicit refresh reports connection errors. */}
+ finally{pollPending=false;}
+}
+setInterval(()=>{if(!$('queue').hidden)pollUpdates();},4000);
+setInterval(pollUpdates,30000);
+document.addEventListener('visibilitychange',pollUpdates);
 function updateText(s){
   const rows=updates(s), t=s.runtime?.checked;
   return ['Dostępne aktualizacje · skan '+date(s.last_seen),
@@ -145,6 +213,7 @@ on($('ageUse'),()=>{
   }
 });
 async function refresh() {
+  siteRevision++;
   const session=await api('session');
   $('signin').hidden=true;
   $('maintenance').hidden=false;
@@ -165,7 +234,12 @@ async function refresh() {
     feedSerial++;
     ageDefault='';
     $('ageState').textContent=$('feedData').textContent='';
-    events=[];
+    historySerial++;appliedFilters=null;cursors=[0];nextCursor=0;
+    $('components').querySelector('div').replaceChildren();
+    previousIndex=undefined;
+    $('updateDot').hidden=true;
+    choicesFor('Host',[]);choicesFor('Site',[]);
+    $('historyCount').textContent=$('pageNo').textContent='';
     $('receipt').textContent='';
     for(const kind of ['host','policy']) resetDraft(kind);
     selected=detailSite=null;
@@ -173,17 +247,16 @@ async function refresh() {
     return;
   }
   const sites=await api('sites');
-  knownSites=sites;
+  paintSites(sites);
   await listDrafts();
-  table('sites',['Witryna','WP','PHP WWW','PHP CLI','Kopia','Automat WP','Dostępne','Operacje'],sites.map(s=>[
-    s.home||s.path,s.wp_version,s.runtime?.php_web?.version,s.runtime?.php_cli,s.backup?s.backup_hours+' h':'—',
-    s.layout==='bedrock'?'Bedrock':s.update?'Tak':'—',updateCount(s),actions(s)]));
-  table('hosts',['Adres','Login','Stan','Skan','Sprawdzono','Katalogi'],(await api('hosts')).map(h=>[
+  const hosts=await api('hosts');
+  choicesFor('Host',hosts.map(h=>[h.id,h.address+' · '+h.login]));
+  siteOptions();
+  table('hosts',['Adres','Login','Stan','Skan','Sprawdzono','Katalogi'],hosts.map(h=>[
     h.address+':'+h.port,h.login,h.state,h.result,date(h.checked_at),h.roots.join(', ')]));
-  if(!$('history').hidden)await historyPage();
+  if(!$('history').hidden)await historyPage('current');
   if(!$('archives').hidden)await archivePage();
-  table('queue',['ID','Źródło','Ścieżka','Operacja','Stan','Termin','Wynik','Archiwum'],(await api('queue')).map(j=>[
-    j.id,originLabel(j.actor),j.path,j.action,j.status,date(j.due),j.code,j.object]));
+  paintQueue(await api('queue'));
   await feedStatus();
 }
 on($('signin'),async()=>{code=field('signin','code').value.trim();$('signin').reset();await refresh();},'submit');
@@ -243,23 +316,56 @@ on($('host'),async()=>{
   tab('hosts');
   await refresh();
 },'submit');
-let events=[];
+let cursors=[0],appliedFilters=null,historySerial=0;
 const originLabel=a=>({operator:'Operator',scheduler:'Harmonogram'})[a]||a;
-async function historyPage(before=0) {
-  const page=await api('history?before='+before);
-  if($('workspace').hidden)return;
-  events=before?events.concat(page):page;
-  $('older').hidden=page.length<100;
-  table('history',['Czas','Zadanie','Źródło','Serwer / witryna','Etap','Wynik','Szczegóły'],events.map(e=>[
-    date(e.at),e.job?'#'+e.job+' '+e.action:'—',originLabel(e.actor),[e.host,e.path].filter(Boolean).join(' ')||'—',
-    ({discover:'Skan',queued:'Zlecenie',finish:'Koniec',backup:'Kopia',connect:'Połączenie',automation:'Plan'})[e.step]||e.step,
-    e.result,[e.code,e.changes,e.bytes?e.bytes.toLocaleString('pl-PL')+' B':''].filter(Boolean).join(' · ')
-  ]));
+const kindNames={backup:'Kopia',update:'Aktualizacja',inventory:'Sprawdzenie wersji',discover:'Skan',monitor:'Dodanie serwera',automation:'Plan',ssh_identity:'Klucz SSH',connect:'Połączenie',restore:'Odtworzenie',verify:'Weryfikacja'};
+const stepNames={...kindNames,queued:'Zlecenie',finish:'Koniec',expire:'Wygaśnięcie',translations:'Tłumaczenia',policy:'Zmiana zasad',profile:'Zmiana profilu',interval:'Zmiana odstępu'};
+const filterEl=k=>field('filters','hist'+k);
+function choicesFor(name,options){
+ const input=filterEl(name),previous=input.value;
+ input.replaceChildren(new Option('Wszystkie',''),...options.map(([id,text])=>new Option(text,id)));
+ if([...input.options].some(o=>o.value===previous))input.value=previous;
 }
-on($('older'),async()=>{
-  $('older').disabled=true;
-  try {await historyPage(events.at(-1).id);}finally{$('older').disabled=false;}
-});
+function siteOptions(){
+ const id=Number(filterEl('Host').value);
+ choicesFor('Site',knownSites.filter(s=>!id||s.host_id===id).map(s=>[s.id,s.home||s.host+' '+s.path]));
+}
+function filterValues(){
+ const a=filterEl('From').value,b=filterEl('Until').value;
+ if(a&&b&&b<a)throw Error('Data końcowa musi przypadać w dniu rozpoczęcia lub później.');
+ const seconds=(value,offset)=>{if(!value)return 0;const [y,m,d]=value.split('-').map(Number);return Math.max(0,Math.floor(new Date(y,m-1,d+offset).getTime()/1000));};
+ return {from:seconds(a,0),until:seconds(b,1),host:filterEl('Host').value||0,site:filterEl('Site').value||0,kind:filterEl('Kind').value,step:filterEl('Step').value};
+}
+let nextCursor=0;
+async function historyPage(move='first'){
+ const filters=move==='first'||!appliedFilters?filterValues():appliedFilters;
+ const stack=move==='first'?[0]:move==='next'?[...cursors,nextCursor]:move==='prev'?cursors.slice(0,-1):cursors;
+ if(!stack.length||move==='next'&&!nextCursor)return;
+ const seq=++historySerial;
+ const query=new URLSearchParams({before:stack.at(-1),...filters});
+ const page=await api('history-page?'+query);
+ if(seq!==historySerial||$('workspace').hidden)return;
+ const rows=page.rows;
+ if(move==='next'||move==='prev')$('history').scrollIntoView();
+ appliedFilters=filters;cursors=stack;
+ nextCursor=page.more?rows.at(-1).id:0;
+ $('older').disabled=!nextCursor;
+ $('newer').disabled=cursors.length===1;
+ $('pageNo').textContent='Strona '+cursors.length;
+ const first=(cursors.length-1)*30+1;
+ $('historyCount').textContent=rows.length?'Zdarzenia '+first+'–'+(first+rows.length-1):'Brak zdarzeń dla wybranych filtrów.';
+ table('history',['Czas','Zdarzenie','Źródło','Serwer / witryna','Etap','Wynik','Szczegóły'],rows.map(e=>[
+   date(e.at),(e.job?'#'+e.job+' ':'')+(kindNames[e.action||e.step]||e.action||e.step),originLabel(e.actor),[e.host,e.home||e.path].filter(Boolean).join(' · ')||'—',
+   stepNames[e.step]||e.step,e.result,[e.code,e.changes,e.bytes?e.bytes.toLocaleString('pl-PL')+' B':''].filter(Boolean).join(' · ')
+ ]));
+}
+choicesFor('Kind',Object.entries(kindNames));
+choicesFor('Step',Object.entries(stepNames));
+filterEl('Host').addEventListener('change',siteOptions);
+on($('filters'),()=>historyPage(),'submit');
+on($('clearFilters'),async()=>{$('filters').reset();siteOptions();await historyPage();});
+on($('older'),()=>historyPage('next'));
+on($('newer'),()=>historyPage('prev'));
 function validateSettings(data,update){
   if(!/^age1[a-z0-9]{58}$/.test(data.recipient))throw Error('Wygeneruj klucz do kopii lub wklej klucz publiczny age1… Możesz zachować niekompletny formularz jako szkic.');
   if(!update)return;
@@ -341,15 +447,14 @@ async function details(s){
  $('detailPath').textContent=[s.home,s.host,s.path,s.layout].filter(Boolean).join(' · ');
  $('detailUpdate').hidden=s.layout!=='classic';
  $('detailInfo').textContent=[d.admin_email,'','Administratorzy',
-   ...(d.admins||[]).map(u=>u.user_login+'   '+u.user_email),'','Komponenty',
-   ...(s.runtime?.components||[]).map(c=>[c.type,c.slug,c.version,c.available].join('   '))].join('\n');
- $('detailUpdates').textContent=updateText(s);
+   ...(d.admins||[]).map(u=>u.user_login+'   '+u.user_email)].join('\n');
+ renderComponents(s);
  $('checkResult').textContent='';
  $('checkSite').disabled=false;
  tab('details');
  window.scrollTo(0,0);
 }
-on($('backSites'),()=>tab('sites'));
+on($('backSites'),async()=>{tab('sites');await pollUpdates();});
 on($('backPlan'),()=>details(selected));
 on($('detailPlan'),()=>plan(detailSite));
 on($('detailBackup'),()=>plan(detailSite,'backup'));
@@ -771,8 +876,16 @@ function addTip(input,title,text){
   button.addEventListener('blur',close);
   button.addEventListener('keydown',e=>{if(e.key==='Escape'){close();input.focus();}});
 }
-for(const input of document.querySelectorAll('input,select,textarea'))addTip(input,...guides[input.name]);
-for(const [heading,items] of [['Jak działa WP Fleet',glossary],['Logowanie i Wordfence',Object.values(guides).slice(0,2)],['Dodawanie serwera',Object.values(guides).slice(2,11)],['Kopie i aktualizacje',Object.values(guides).slice(11)]]){
+const historyGuides={
+ histFrom:['Od dnia','Pokaż zdarzenia od północy wybranego dnia według lokalnego czasu. Puste pole znosi dolną granicę.'],
+ histUntil:['Do dnia','Uwzględnij cały wybrany dzień. Puste pole znosi górną granicę.'],
+ histHost:['Serwer','Wybierz konto SSH, aby ograniczyć listę witryn i zdarzeń do tego konta.'],
+ histSite:['Witryna','Wybierz witrynę. Zdarzenia dotyczące całego serwera są widoczne po wybraniu wszystkich witryn.'],
+ histKind:['Rodzaj zdarzenia','Wybierz np. aktualizację, aby zobaczyć wszystkie etapy jej zadań.'],
+ histStep:['Etap','Wybierz np. Koniec, aby zobaczyć wyniki zakończonych zadań. Połącz z rodzajem i kliknij Zastosuj filtry.']
+};
+for(const input of document.querySelectorAll('input,select,textarea'))addTip(input,...(guides[input.name]||historyGuides[input.name]));
+for(const [heading,items] of [['Jak działa WP Fleet',glossary],['Logowanie i Wordfence',Object.values(guides).slice(0,2)],['Dodawanie serwera',Object.values(guides).slice(2,11)],['Kopie i aktualizacje',Object.values(guides).slice(11)],['Historia',Object.values(historyGuides)]]){
  const h=document.createElement('h2');
  h.textContent=heading;
  $('guide').append(h);

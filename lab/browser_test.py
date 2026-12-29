@@ -26,6 +26,8 @@ def age(action):
 store="/storage/wp-fleet"
 file_name="backup-pracownia.example-2026-12-29_01-08Z-z42.tar.gz.age"
 checksum="a"*64
+queries=[]
+flags={"severity":"critical"}
 locked=True
 def mock(method,path,*args):
     global locked
@@ -43,7 +45,7 @@ def mock(method,path,*args):
         for i,row in enumerate(rows):
             now=int(time.time())
             row.update(last_seen=now,state="active",host_state="verified")
-            row["runtime"].update(components=[dict(type="plugin",slug="fixture",version="1.0",available="1.1" if i%2==0 else None)],checked=dict(core=now,plugins=now,themes=now))
+            row["runtime"].update(components=[dict(type="plugin",slug="fixture",version="1.0",available="1.1" if i%2==0 and flags["severity"]!="clean" else None,cvss=9.4 if i==0 and flags["severity"]=="critical" else None),dict(type="theme",slug="portfolio",version="2.1",available=None),dict(type="core",slug="wordpress",version="7.2",available=None)],checked=dict(core=now,plugins=now,themes=now))
         return rows
     if path=="queue" and manual and manual[-1]["action"]=="inventory":
         return [dict(id=25,status="ok",action="inventory",path="/demo")]
@@ -52,8 +54,10 @@ def mock(method,path,*args):
     if path in ("lock","unlock"):
         locked=path=="lock"
         return {}
-    if path.startswith("history?"):
-        return [dict(id=i,at=123456,actor="operator",step="discover",host="scan.example",result="ok") for i in (range(101,1,-1) if path.endswith("=0") else [1])]
+    if path.startswith("history-page?"):
+        queries.append(path)
+        first="before=0&" in path
+        return dict(more=first,rows=[dict(id=i,at=1798502400-i*600,actor="scheduler",step="discover",host="scan.example",result="ok",code="HOST_1_ok") for i in (range(60,30,-1) if first else [30])])
     if path=="manual" and method=="POST":
         manual.append(json.loads(args[0]))
         return {"id":25}
@@ -111,10 +115,12 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert "pracownia.example" in js("return document.body.innerText")
         Path("/src/preview/browser.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#sites tr:nth-child(2) td:nth-child(7) button")
-        assert "Wtyczka fixture · z wersji 1.0 do 1.1" in js("return document.body.innerText")
+        assert js("return document.querySelectorAll('#components tr').length===4 && $('components').innerText.includes('CVSS 9.4')")
+        assert js("return $('updateDot').className==='critical' && document.querySelectorAll('#sites tr.pending').length===2 && document.querySelectorAll('#sites tr.clean').length===2")
         click("#checkSite")
         time.sleep(2)
         assert manual[-1]["action"]=="inventory" and "Sprawdzono aktualizacje" in js("return document.body.innerText")
+        js("$('backSites').scrollIntoView()")
         Path("/src/preview/details.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#detailArchives")
         click("#archives tr:nth-child(2) button")
@@ -165,7 +171,16 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         click("[data-tab=history]")
         assert "scan.example" in js("return document.body.innerText")
         click("#older")
-        assert js("return document.querySelectorAll('#history tr').length")==102
+        assert js("return document.querySelectorAll('#history tr').length")==2 and "before=31&" in queries[-1]
+        click("#newer")
+        assert js("return document.querySelectorAll('#history tr').length")==31
+        js("filterEl('From').value='2026-12-01';filterEl('Until').value='2026-12-29';filterEl('Host').value='2';siteOptions();filterEl('Site').value='1';filterEl('Kind').value='update';filterEl('Step').value='finish'")
+        click("#filters button[type=submit]")
+        assert "&host=2&site=1&kind=update&step=finish" in queries[-1] and "from=0" not in queries[-1],queries[-1]
+        click("#clearFilters")
+        assert "from=0&until=0&host=0&site=0&kind=&step=" in queries[-1]
+        js("$('history').scrollIntoView()")
+        Path("/src/preview/history.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         for action in ["backup","update"]:
             click("[data-tab=sites]")
             click("#sites tr:nth-child(2) td:last-child button:first-child")
@@ -186,7 +201,13 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
             js("field('policy','health').value='https://demo.example';field('policy','marker').value='test';field('policy','approved').value='core'")
             click("#"+action+"Now")
             assert manual[-1]["action"]==action and "#25" in js("return document.body.innerText")
-        print("PASS history pagination, backup and update")
+        flags["severity"]="pending"
+        time.sleep(4.5)
+        assert js("return $('updateDot').className==='pending' && !$('updateDot').hidden")
+        flags["severity"]="clean"
+        time.sleep(4.5)
+        assert js("return $('updateDot').hidden && document.querySelectorAll('#sites tr.clean').length===5")
+        print("PASS component table, refresh after updates, severity, pagination, filters, backup and update")
         click("[data-tab=sites]")
         click("#sites tr:nth-child(3) td:last-child button:last-child")
         assert js("return document.querySelector('[name=update]').disabled && document.querySelector('#updateNow').hidden")

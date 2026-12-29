@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 017 wymaga tabeli komponentów i automatycznego sprawdzenia wersji po aktualizacji ręcznej i zaplanowanej. Lista witryn i kropka w menu wskazują najpilniejszą dostępną aktualizację. Brak danych nie może dawać zielonego statusu. Historia ma pokazywać do 30 zdarzeń na stronie i obsługiwać łączne filtrowanie dat, serwera, witryny, rodzaju oraz etapu.
+
 Wersja 016 wymaga czytelnych nazw kopii i obsługi wcześniejszych archiwów, domyślnej instrukcji rozpakowania na Ubuntu, wariantu pobrania odszyfrowanego tar.gz na Windows oraz eksportu age z działającej wersji klienta. Numer klienta ma być widoczny przy logo.
 
 Wersja 015 wymaga trwałości indeksu po odblokowaniu oraz po nieudanej ręcznej próbie. Każde pole ma instrukcję pod znakiem zapytania. Pomoc zbiera terminy i reguły. Ze szczegółów witryny można wrócić, sprawdzić wersje, wykonać kopię i dla klasycznej instalacji uruchomić aktualizację. Elementy do zmiany wybiera się z listy.

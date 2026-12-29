@@ -261,6 +261,8 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
                     value=api("GET",action)
                 elif re.fullmatch(r"(?:details|execution)\?id=[1-9][0-9]*|history\?before=[0-9]{1,19}|backups\?before=[0-9]{1,19}&site=[0-9]{1,19}",action):
                     value=api("GET",action)
+                elif re.fullmatch(r"history-page\?before=[0-9]{1,19}&from=[0-9]{1,19}&until=[0-9]{1,19}&host=[0-9]{1,19}&site=[0-9]{1,19}&kind=[a-z_]{0,40}&step=[a-z_]{0,40}",action):
+                    value=api("GET",action)
                 elif action in ("version","upgrade") and update:
                     value=update(action,body)
                 elif action in ("verify-host","first-contact"):

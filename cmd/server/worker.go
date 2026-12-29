@@ -61,6 +61,31 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"folder": os.Getenv("FLEET_BACKUP_DIR"), "rows": rows})
 		return
+	case "/v1/history-page":
+		q := r.URL.Query()
+		f := db.HistoryFilter{Kind: q.Get("kind"), Step: q.Get("step")}
+		for name, p := range map[string]*int64{"before": &f.Before, "from": &f.From, "until": &f.Until, "host": &f.Host, "site": &f.Site} {
+			if q.Get(name) == "" {
+				continue
+			}
+			n, e := strconv.ParseInt(q.Get(name), 10, 64)
+			if e != nil || n < 0 {
+				w.WriteHeader(400)
+				return
+			}
+			*p = n
+		}
+		if (f.Until > 0 && f.From >= f.Until) || len(f.Kind) > 40 || len(f.Step) > 40 {
+			w.WriteHeader(400)
+			return
+		}
+		page, e := a.store.FilterHistory(f)
+		if e != nil {
+			w.WriteHeader(500)
+			return
+		}
+		json.NewEncoder(w).Encode(page)
+		return
 	case "/v1/history":
 		before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 		raw, err = a.store.History(before)
@@ -220,6 +245,7 @@ type job struct {
 	health    checkFunc
 	volume    backup.Volume
 	uncertain bool
+	touched   bool
 }
 
 func (j *job) guard(f func(*db.Store) error) error {
@@ -259,6 +285,17 @@ func (a *api) workOnce(connect connection, health checkFunc, volume backup.Volum
 			defer cleanup()
 			j.remote = command
 			status, code = j.execute()
+			if w.Action == "update" && (j.touched || code == "no_approved_changes" && w.Actor == "operator") {
+				if j.refreshInventory() != nil {
+					_ = j.guard(func(s *db.Store) error { return s.StaleInventory(w) })
+					_ = j.event("inventory", "failed", "refresh_failed")
+					if status == "ok" {
+						code += "_refresh_failed"
+					}
+				} else {
+					_ = j.event("inventory", "ok", "inventory_refreshed")
+				}
+			}
 		}
 	}
 	a.mu.Lock()

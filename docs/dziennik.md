@@ -101,3 +101,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Dodano katalog kopii, czytelne nazwy, instrukcje rozpakowania i weryfikację SHA-256 w poleceniach. Baza pozostaje w wersji 011.
 - Eksport age przez K korzysta z uruchomionego klienta. Numer przy logo pokazuje wersję z aktywnego manifestu. Starsza paczka startowa może pozostać na dysku.
 - W Docker Sandbox zweryfikowano kolizje nazw, instalację i aktualizację serwera, WordPress przez SSH i odtworzenie, przejście klienta 013 → 016, ekran Chromium oraz eksport na testowym profilu. Wykonano wygenerowane polecenia listy, odszyfrowania i ekstrakcji na Linuksie z age i GNU tar oraz test odrzucenia uszkodzonej kopii. Nie uruchamiano poleceń na rzeczywistym VPS ani natywnego klienta Windows.
+
+## 017 · Aktualność witryn i historia
+
+- Tabela wersji, kolory witryn i kropka menu korzystają z lokalnego indeksu Wordfence oraz danych WordPressa. Po zmianach pracownik odświeża dane przed zakończeniem zadania.
+- Dodano stronicowanie i filtry po stronie SQL. Bez migracji bazy.
+- W Docker Sandbox przeszły testy Go, go vet, SQLite, API mTLS, automatycznej i ręcznej aktualizacji WordPressa przez SSH, odtworzenia kopii oraz przejścia klienta 013 → 017. Chromium na danych demonstracyjnych potwierdził zmianę oznaczeń, tabelę, filtry i stronicowanie. Nie wykonywano operacji na witrynach klientów.

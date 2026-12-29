@@ -1,6 +1,6 @@
 # WP Fleet
 
-WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 016 jest przeznaczony do prób na własnych witrynach testowych.
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 017 jest przeznaczony do prób na własnych witrynach testowych.
 
 ## Szybki start
 
@@ -9,7 +9,7 @@ WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan
 3. Przy pierwszym parowaniu wklej linię WPF1 z instalatora albo wpisz parametry SSH oraz katalog instalacyjny ręcznie. [Szyfrowana kopia profilu](docs/klient.md#na-drugim-komputerze) umożliwia przeniesienie panelu na drugi komputer.
 4. Po starcie otwórz panel pod adresem `http://127.0.0.1:18765`. Wklej kod z terminala i odblokuj bazę. Przed włączeniem planu sprawdź [zasady automatyzacji](docs/automatyzacja.md).
 
-**Przejście na 016.** W Windows uruchom `client.cmd` z wersji 013 lub nowszej i zaakceptuj aktualizację. Przy starszym kliencie rozpakuj nowy ZIP. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md). Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+**Przejście na 017.** W Windows uruchom `client.cmd` z wersji 013 lub nowszej i zaakceptuj aktualizację. Przy starszym kliencie rozpakuj nowy ZIP. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md). Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
 
 Od wersji serwera 014 dane Wordfence pobierasz wyłącznie ręcznie. Starszy VPS nadal może wysyłać zapytania do momentu aktualizacji. Od 015 SQLCipher zachowuje ostatni udany indeks. Po przejściu z 014 pobierz go raz po odnowieniu limitu. W **Witryny → Edytuj plan** wygeneruj [domyślny klucz age](docs/klient.md#domyślny-klucz-age). Zabezpiecz wskazaną kopię profilu na osobnym nośniku.
 
@@ -17,7 +17,7 @@ Numer działającego klienta znajdziesz przy logo. W zakładce **Kopie → Jak r
 
 Po skanie otwórz **Historię**. W **Witryny → Szczegóły** możesz sprawdzić dostępne wersje, wykonać kopię lub zlecić aktualizację bez aktywowania planu. [Instrukcja i wymagania](docs/automatyzacja.md).
 
-[Podgląd szczegółów witryny](preview/details.png) · [Przykład wyboru aktualizacji](preview/plan.png)
+[Podgląd szczegółów witryny](preview/details.png) · [Historia z filtrami](preview/history.png) · [Przykład wyboru aktualizacji](preview/plan.png)
 
 ![Panel lokalny z przykładowymi witrynami](preview/browser.png)
 

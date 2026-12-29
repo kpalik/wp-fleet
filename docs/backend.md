@@ -51,7 +51,7 @@ Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/ex
 
 ## Operacje jednorazowe i dziennik (013)
 
-Po odblokowaniu bazy GET /v1/history?before=0 zwraca do 100 zdarzeń malejąco według id. Kolejną stronę pobierz z before ustawionym na ostatnie id. POST /v1/manual przyjmuje site_id, version, request_id (UUID), action (backup lub update), profile i recipient. Dla update podaj też health, marker i approved z ustawień automatyzacji. Ponowienie tego samego request_id dla tej samej witryny i akcji daje identyfikator pierwotnego zadania. HTTP 202 oznacza przyjęcie. HTTP 409 oznacza konflikt, np. istniejące zadanie, stary skan lub niewłaściwy profil. Wynik pobierz z GET /v1/queue.
+Po odblokowaniu bazy GET /v1/history?before=0 zwraca do 30 zdarzeń malejąco według id. Kolejną stronę pobierz z before ustawionym na ostatnie id. POST /v1/manual przyjmuje site_id, version, request_id (UUID), action (backup lub update), profile i recipient. Dla update podaj też health, marker i approved z ustawień automatyzacji. Ponowienie tego samego request_id dla tej samej witryny i akcji daje identyfikator pierwotnego zadania. HTTP 202 oznacza przyjęcie. HTTP 409 oznacza konflikt, np. istniejące zadanie, stary skan lub niewłaściwy profil. Wynik pobierz z GET /v1/queue.
 
 ## Sprawdzenie wersji (015)
 
@@ -60,3 +60,9 @@ POST /v1/manual z action inventory wymaga site_id, version i request_id. Używa 
 ## Katalog kopii (016)
 
 GET /v1/backups?before=0&site=0 zwraca folder magazynu na hoście z FLEET_BACKUP_DIR i do 100 niewygasłych wpisów rows z SHA-256. Dodatnie site ogranicza wyniki do jednej witryny. Ustaw before na ostatnie id, aby pobrać starsze wpisy. Lista pochodzi z SQLCipher. Dostęp wymaga odblokowania. API nie zwraca klucza prywatnego ani odszyfrowanej treści.
+
+## Historia i oceny wydań (017)
+
+GET /v1/history-page zwraca rows (do 30 zdarzeń malejąco po id) i more (czy są starsze). Parametr before wyklucza podane id i nowsze. Opcjonalne filtry host i site to identyfikatory, kind to rodzaj zdarzenia, step to etap. Czas w sekundach Unix od from włącznie do until wyłącznie. Zero pomija filtr liczbowy. Serwer stosuje filtry przed podziałem na strony.
+
+GET /v1/sites uzupełnia runtime.components o cvss i cve na podstawie lokalnego indeksu dla proponowanej wersji. Pole runtime.refresh_failed sygnalizuje błąd ponownego odczytu. Schemat bazy pozostaje w wersji 011.

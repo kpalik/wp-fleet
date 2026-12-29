@@ -132,3 +132,12 @@ func TestSession(t *testing.T) {
 	time.Sleep(25 * time.Millisecond)
 	call("GET", "summary", "", nil, 423)
 }
+func TestSiteVersions(t *testing.T) {
+	raw := json.RawMessage(`[{"runtime":{"components":[{"type":"plugin","slug":"one","version":"1","available":"2.0"},{"type":"plugin","slug":"two","version":"1","available":"3.1","cvss":10},{"type":"core","slug":"wordpress","version":"6","available":"7.0"}]}}]`)
+	score := 9.4
+	fixes := maintenance.Releases{"plugin:one@2.0": {Score: &score}, "plugin:two@3.0": {Score: &score}, "core@7.0": {Score: &score}}
+	result, _ := json.Marshal(siteVersions(raw, fixes))
+	if bytes.Count(result, []byte(`"cvss":9.4`)) != 2 || bytes.Contains(result, []byte(`"cvss":10`)) {
+		t.Fatal(string(result))
+	}
+}

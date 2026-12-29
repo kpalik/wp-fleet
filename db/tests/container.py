@@ -91,9 +91,13 @@ with tempfile.TemporaryDirectory() as tmp:
         call("storage", 423)
         call("summary", 423)
         call("wordfence", 423)
+        call("history-page",423)
         token = call("challenge", 200, data=b"")["challenge"]
         call("unlock", 204, data=key, token=token)
         assert call("summary", 200) == {"sites": 0}
+        assert call("history-page?before=0&from=0&until=0&host=0&site=0&kind=&step=",200)==dict(rows=[],more=False)
+        call("history-page?from=2&until=1",400)
+        call("history-page?host=-1",400)
         call("wordfence",400,data=b"bad",method="PUT")
         call("wordfence",204,data=b"synthetic-only",method="PUT")
         assert call("wordfence",200)==dict(index_at=0,index_count=0,manual_only=True,running=False,result="pending",checked=None,count=0)

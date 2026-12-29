@@ -14,8 +14,8 @@
 <label>Kod sesji z terminala<input required type="password" autocomplete="off" name="code"></label><button>Połącz</button></form>
 <section hidden id="locked" class="card"><h1>Baza zablokowana</h1><p>Odblokowanie wznowi monitoring i zapisane plany.</p><button id="unlock">Odblokuj</button></section>
 <div id="workspace" hidden>
-<nav><button data-tab="sites">Witryny</button><button data-tab="hosts">Serwery</button><button data-tab="archives">Kopie</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
-<section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij liczbę w kolumnie Dostępne, aby zobaczyć wersje i daty sprawdzenia przez WordPress.</p></section>
+<nav><button data-tab="sites">Witryny<span hidden role="img" id="updateDot"></span></button><button data-tab="hosts">Serwery</button><button data-tab="archives">Kopie</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
+<section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij status aktualizacji, aby zobaczyć wersje. Czerwony oznacza dostępną wersję z poprawką o CVSS od 9,0 w zapisanym indeksie Wordfence. Żółty oznacza pozostałe aktualizacje, także te bez oceny.</p></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="archives"><button id="archiveBack" class="secondary" hidden>Wróć do witryny</button>
 <h1>Kopie zapasowe</h1><p id="archiveScope"></p>
@@ -44,7 +44,18 @@
 <pre id="winDecrypt"></pre><button data-copy="winDecrypt">Kopiuj polecenia</button></details>
 <details><summary>Windows · rozpakuj tar.gz w PowerShell</summary><pre id="winExtract"></pre><button data-copy="winExtract">Kopiuj polecenia</button></details>
 </article></section>
-<section hidden id="history"><h1>Historia operacji</h1><p>Od najnowszych zdarzeń. Numer zadania znajdziesz też w kolejce.</p><div></div><button hidden id="older">Pokaż starsze</button></section>
+<section hidden id="history"><h1>Historia operacji</h1><p>Do 30 zdarzeń na stronie, od najnowszych. Daty obejmują całe dni w lokalnym czasie komputera.</p>
+<form id="filters">
+<label>Od dnia<input type="date" name="histFrom"></label>
+<label>Do dnia<input type="date" name="histUntil"></label>
+<label>Serwer<select name="histHost"></select></label>
+<label>Witryna<select name="histSite"></select></label>
+<label>Rodzaj zdarzenia<select name="histKind"></select></label>
+<label>Etap<select name="histStep"></select></label>
+<footer><button type="button" class="secondary" id="clearFilters">Wyczyść filtry</button><button type="submit">Zastosuj filtry</button></footer>
+</form>
+<p id="historyCount" role="status"></p><div></div>
+<footer><button class="secondary" id="newer">Poprzednia</button><span id="pageNo"></span><button id="older">Następna</button></footer></section>
 <section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
 <section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz i indeks</button></form></section>
 <section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
@@ -91,8 +102,9 @@
 <section hidden id="details"><button id="backSites" class="secondary">← Wróć do witryn</button>
 <h1 id="detailTitle">Szczegóły witryny</h1><p id="detailPath"></p>
 <div class="tools"><button id="checkSite">Sprawdź aktualizacje</button><button id="detailUpdate">Aktualizuj teraz</button><button id="detailBackup">Kopia teraz</button><button id="detailArchives" class="secondary">Zapisane kopie</button><button class="secondary" id="detailPlan">Edytuj plan</button></div>
-<output id="checkResult" role="status"></output><pre id="detailUpdates"></pre>
-<details><summary>Administratorzy i wszystkie zainstalowane komponenty</summary><pre id="detailInfo"></pre></details></section>
+<output id="checkResult" role="status"></output><p id="detailUpdates"></p>
+<article id="components"><h2>Wersje komponentów</h2><div></div><p>Ocena CVSS dotyczy poprawki oznaczonej przez Wordfence dla proponowanej wersji. Kreska oznacza brak dopasowanej oceny. Samo dopasowanie nie potwierdza podatności witryny.</p></article>
+<details><summary>Administratorzy</summary><pre id="detailInfo"></pre></details></section>
 <section hidden id="plan"><button id="backPlan" class="secondary">← Szczegóły witryny</button><h1 id="planTitle">Plan witryny</h1><p id="site"></p><pre id="available"></pre>
 <form id="policy"><div class="draftBar"><button id="savePolicy" type="button">Zapisz szkic</button><output id="policyState"></output></div>
 <div class="schedule"><label><input type="checkbox" name="backup"> Wykonuj regularne kopie</label>

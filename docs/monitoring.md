@@ -27,7 +27,14 @@ PHP CLI pochodzi z wykonywanego procesu WP-CLI. Opcjonalny [plik MU-plugin](../d
 
 ## Poprawki bezpieczeństwa
 
-Od 014 kolumna **Dostępne** pokazuje zgłoszenia z pamięci podręcznej WordPressa dla rdzenia, wtyczek i motywów. Kliknięcie pokazuje wersje i daty ostatniego sprawdzenia. Gwiazdka oznacza niepełne dane, niepotwierdzony stan, skan sprzed ponad dwóch godzin lub odczyt WordPressa sprzed ponad doby. Odświeżenie widoku pobiera dane VPS. Wyniki nie wymagają Wordfence i nie przesądzają o podatności.
+W szczegółach witryny tabela pokazuje najpierw aktualizacje krytyczne, potem pozostałe dostępne wydania i resztę komponentów. Na liście witryn obowiązują te same oznaczenia.
+
+- Czerwony oznacza, że lokalny indeks Wordfence przypisuje dokładnie proponowanej wersji poprawkę z [CVSS 9,0–10,0](https://www.first.org/cvss/v3.1/specification-document). To wskazówka o wydaniu. Nie potwierdza podatności danej instalacji.
+- Żółty oznacza inne aktualizacje, w tym wydania bez znanej oceny. Kropka przy **Witrynach** przyjmuje najpilniejszy kolor spośród wszystkich witryn.
+- Zielony oznacza brak zgłoszonych aktualizacji dla aktywnej witryny na zweryfikowanym serwerze. Wymaga skanu z ostatnich dwóch godzin oraz odczytów rdzenia, wtyczek i motywów z ostatniej doby.
+- Szary oznacza brak potwierdzenia aktualności. Przy starszych lub niepełnych danych z dostępnymi wydaniami pojawia się gwiazdka.
+
+Po próbie zmiany komponentów VPS przed zakończeniem zadania ponownie sprawdza aktualizacje przez WP-CLI. W razie błędu zachowuje wcześniejsze dane i oznacza nieudane odświeżenie. Widoczny panel pobiera stan z VPS co 30 sekund, w kolejce także co 4 sekundy. Indeks Wordfence nadal odświeża się tylko na żądanie operatora.
 
 Wspólny dla VPS [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) dostarcza po ręcznym pobraniu komunikaty o poprawkach. Wymaga tokenu z konta Wordfence i spełnienia warunków licencji. Nie wysyłać nazw klientów ani adresów ich stron. Uwzględnić limit dostawcy, obsługę HTTP 429, datę pobrania i ponowienia. [Patchstack](https://docs.patchstack.com/api-solutions/threat-intelligence-api/overview/) może dodatkowo dostarczać status aktywnego wykorzystania i priorytet. Włączenie integracji pozostaje osobnym etapem. Nie pobrano prywatnego tokenu ani danych o klientach.
 

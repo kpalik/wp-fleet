@@ -11,7 +11,7 @@ Pracuj na odizolowanej kopii witryny. Migracja 009 wyłączyła starsze plany. M
 
 ## Pierwsza próba bez harmonogramu
 
-Sam skan wystarczy do wpisu w **Historii**. **Kolejka** pokazuje ostatnie 100 zadań, więc może być pusta. Historia zawiera także starsze zdarzenia zapisane w bazie. Kliknij **Pokaż starsze**, by przejść dalej.
+Sam skan wystarczy do wpisu w **Historii**. **Kolejka** pokazuje ostatnie 100 zadań, więc może być pusta. Historia zawiera także starsze zdarzenia zapisane w bazie. Użyj **Następna** i **Poprzednia**, aby przeglądać po 30 zdarzeń z wybranymi filtrami.
 
 1. Wykonaj kroki 1–3 powyżej. W **Witryny → Szczegóły → Kopia teraz** ustaw profil i klucz publiczny age. Profil auto obejmuje pełną instalację klasyczną lub bazę i uploady Bedrock. Eksport obejmuje wszystkie tabele bazy.
 2. Kliknij **Potwierdź kopię**, potwierdź i zanotuj numer zadania. Użyj **Odśwież** w kolejce. Wynik `verified` potwierdza weryfikację zapisanego szyfrogramu. Osobno wykonaj próbę odtworzenia.

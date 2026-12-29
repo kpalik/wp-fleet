@@ -129,3 +129,7 @@ Kreator nie nadpisuje istniejących danych. Jeśli masz już inny profil na tym 
 | administratively prohibited | Konto musi mieć prawo do lokalnego przekierowania TCP do 127.0.0.1 na porcie API. Sprawdź AllowTcpForwarding i PermitOpen w konfiguracji SSH oraz ograniczenia przypisane do klucza. |
 | Adres zajęty | Zakończ poprzedni panel. Używaj dokładnie 127.0.0.1:18765. Nie publikuj portu na wszystkich interfejsach. |
 | Urządzenie już sparowane | Użyj oryginalnego profilu. Zatrzymaj instalację i zabezpiecz dane przed próbą naprawy. |
+
+## Historia operacji
+
+W [Historii](../preview/history.png) domyślnie zobaczysz 30 najnowszych zdarzeń. Wybierz dowolne połączenie dat, serwera, witryny, rodzaju i etapu. Obie daty obejmują całe dni według zegara komputera. Kliknij **Zastosuj filtry**. **Następna** prowadzi do starszych wyników, **Poprzednia** do nowszych. **Wyczyść filtry** przywraca pełną listę. Filtry działają na całej historii zapisanej na VPS. Wymagają aktualizacji serwera do wydania 017.

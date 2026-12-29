@@ -71,24 +71,70 @@ func (s *Store) Manual(m ManualRequest) (int64, error) {
 	return id, err
 }
 
-func (s *Store) History(before int64) (json.RawMessage, error) {
-	v, e := s.scalar(fmt.Sprintf(`SELECT json_group_array(json_object(
- 'id',ev.id,'at',ev.at,'job',ev.job_id,'actor',ev.actor,'step',ev.step,'result',ev.outcome,'code',ev.code,
- 'host',h.address,'path',s.path,'action',j.action,'bytes',b.bytes,
- 'changes',CASE WHEN ev.step='finish' THEN (SELECT group_concat(component||' '||old_version||' → '||coalesce(actual_version,'?'),', ') FROM changes WHERE job_id=ev.job_id) END))
- FROM (SELECT * FROM events WHERE (%d=0 OR id<%d) ORDER BY id DESC LIMIT 100) ev
- LEFT JOIN jobs j ON j.id=ev.job_id
- LEFT JOIN sites s ON s.id=coalesce(j.site_id,CASE WHEN ev.code GLOB 'SITE_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)
- LEFT JOIN hosts h ON h.id=coalesce(j.host_id,s.host_id,CASE WHEN ev.code GLOB 'HOST_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)
- LEFT JOIN backups b ON b.id=(SELECT id FROM backups WHERE job_id=j.id AND ev.step='finish' LIMIT 1)`, before, before))
-	return json.RawMessage(v), e
+type HistoryFilter struct {
+	Before, From, Until, Host, Site int64
+	Kind, Step                      string
+}
+type HistoryPage struct {
+	Rows []json.RawMessage `json:"rows"`
+	More bool              `json:"more"`
 }
 
+func (s *Store) History(before int64) (json.RawMessage, error) {
+	page, e := s.FilterHistory(HistoryFilter{Before: before})
+	if e != nil {
+		return nil, e
+	}
+	return json.Marshal(page.Rows)
+}
+
+func (s *Store) FilterHistory(f HistoryFilter) (HistoryPage, error) {
+	var page HistoryPage
+	where := "1"
+	for _, clause := range []struct {
+		key   string
+		value int64
+	}{
+		{"ev.id<", f.Before}, {"ev.at>=", f.From}, {"ev.at<", f.Until}, {"h.id=", f.Host}, {"s.id=", f.Site},
+	} {
+		if clause.value > 0 {
+			where += fmt.Sprintf(" AND %s%d", clause.key, clause.value)
+		}
+	}
+	if f.Kind != "" {
+		where += " AND coalesce(j.action,ev.step)=" + lit(f.Kind)
+	}
+	if f.Step != "" {
+		where += " AND ev.step=" + lit(f.Step)
+	}
+	raw, e := s.scalar(`SELECT json_group_array(json(rowdata)) FROM (
+ SELECT json_object('id',ev.id,'at',ev.at,'job',ev.job_id,'actor',ev.actor,'step',ev.step,'result',ev.outcome,'code',ev.code,
+ 'host',h.address,'home',d.home,'path',s.path,'action',j.action,'bytes',b.bytes,
+ 'changes',CASE WHEN ev.step='finish' THEN (SELECT group_concat(component||' '||old_version||' → '||coalesce(actual_version,'?'),', ') FROM changes WHERE job_id=ev.job_id) END) AS rowdata
+ FROM events ev
+ LEFT JOIN jobs j ON j.id=ev.job_id
+ LEFT JOIN sites s ON s.id=coalesce(j.site_id,CASE WHEN ev.code GLOB 'SITE_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)
+ LEFT JOIN site_details d ON d.site_id=s.id
+ LEFT JOIN hosts h ON h.id=coalesce(j.host_id,s.host_id,CASE WHEN ev.code GLOB 'HOST_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)
+ LEFT JOIN backups b ON b.id=(SELECT id FROM backups WHERE job_id=j.id AND ev.step='finish' LIMIT 1)
+ WHERE ` + where + " ORDER BY ev.id DESC LIMIT 31)")
+	if e != nil {
+		return page, e
+	}
+	if e = json.Unmarshal([]byte(raw), &page.Rows); e != nil {
+		return page, e
+	}
+	if len(page.Rows) > 30 {
+		page.More = true
+		page.Rows = page.Rows[:30]
+	}
+	return page, nil
+}
 func (s *Store) RecordInventory(w Work, raw []byte) error {
 	var report struct {
 		Components []struct{ Type, Version string }
 	}
-	if w.Action != "inventory" || json.Unmarshal(raw, &report) != nil || len(report.Components) == 0 || report.Components[0].Type != "core" || report.Components[0].Version == "" {
+	if (w.Action != "inventory" && w.Action != "update") || json.Unmarshal(raw, &report) != nil || len(report.Components) == 0 || report.Components[0].Type != "core" || report.Components[0].Version == "" {
 		return ErrPolicy
 	}
 	return s.transaction(func() error {
@@ -100,4 +146,8 @@ func (s *Store) RecordInventory(w Work, raw []byte) error {
 		}
 		return s.exec(fmt.Sprintf("UPDATE sites SET wp_version=%s WHERE id=%d", lit(report.Components[0].Version), w.Site))
 	})
+}
+
+func (s *Store) StaleInventory(w Work) error {
+	return s.exec(fmt.Sprintf("UPDATE site_details SET runtime=json_set(coalesce(runtime,'{}'),'$.refresh_failed',1) WHERE site_id=%d", w.Site))
 }

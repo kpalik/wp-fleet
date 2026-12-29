@@ -127,8 +127,31 @@ func TestQueueWordPress(t *testing.T) {
 	if os.Getenv("WP_FLEET_MANUAL") == "1" {
 		call("POST", "manual", []byte(`{"site_id":1,"version":1,"action":"inventory","request_id":"10000000-0000-4000-8000-000000000003"}`))
 	}
-	for range 4 {
+	for i := range 4 {
 		a.workOnce(connect, health, backup.Volume{Dir: "/backups", ID: "test", Reserve: 64 << 20})
+		if i == 1 {
+			var result []struct {
+				Runtime struct {
+					Components []struct {
+						Slug, Version string
+						Available     *string
+					}
+				}
+			}
+			if json.Unmarshal(call("GET", "sites", nil), &result) != nil || len(result) != 1 {
+				t.Fatal("sites")
+			}
+			ok := false
+			for _, c := range result[0].Runtime.Components {
+				if c.Slug == "fleet-fixture" && c.Version == "1.1.0" && c.Available == nil {
+					ok = true
+				}
+			}
+			if !ok {
+				t.Fatal("stale metadata after update")
+			}
+			t.Log("PASS refreshed immediately before next queue job")
+		}
 	}
 	if !bytes.Contains(call("GET", "history?before=0", nil), []byte("plugin:fleet-fixture")) {
 		t.Fatal("history")

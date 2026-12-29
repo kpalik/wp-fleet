@@ -174,6 +174,30 @@ func TestManualHistory(t *testing.T) {
 	if e != nil || json.Unmarshal(page, &rows) != nil || len(rows) < 3 || !bytes.Contains(page, []byte("manual_timeout")) || !bytes.Contains(page, []byte("demo.invalid")) {
 		t.Fatal(string(page), e)
 	}
+	filter := HistoryFilter{Host: id, Site: 1, Kind: "backup", Step: "finish"}
+	result, e := s.FilterHistory(filter)
+	if e != nil || len(result.Rows) != 1 || !bytes.Contains(result.Rows[0], []byte("lost")) {
+		t.Fatal("combined filters", e)
+	}
+	filter.Site = 12345
+	if result, e = s.FilterHistory(filter); e != nil || len(result.Rows) != 0 {
+		t.Fatal("wrong site", e)
+	}
+	if e = s.exec(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<65)
+  INSERT INTO events(at,actor,step,outcome,code) SELECT n,'operator','monitor','ok','HOST_1' FROM seq`); e != nil {
+		t.Fatal(e)
+	}
+	filter = HistoryFilter{Host: 1, From: 5, Until: 36, Kind: "monitor"}
+	result, e = s.FilterHistory(filter)
+	var last struct{ ID, At int64 }
+	if e != nil || !result.More || len(result.Rows) != 30 || json.Unmarshal(result.Rows[29], &last) != nil || last.At != 6 {
+		t.Fatal("first page", e)
+	}
+	filter.Before = last.ID
+	result, e = s.FilterHistory(filter)
+	if e != nil || result.More || len(result.Rows) != 1 || json.Unmarshal(result.Rows[0], &last) != nil || last.At != 5 {
+		t.Fatal("second page", e)
+	}
 	older, e := s.History(rows[0].ID)
 	if e != nil || bytes.Contains(older, []byte("lost")) {
 		t.Fatal(string(older), e)

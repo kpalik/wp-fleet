@@ -273,10 +273,16 @@ func (j *job) plan() (changes []update, err error) {
 	}
 	return changes, nil
 }
+func (j *job) refreshInventory() error {
+	raw, e := j.remote.read(j.ctx, j.wp()+inventory.RefreshCommand(), 180*time.Second)
+	if e != nil {
+		return e
+	}
+	return j.guard(func(s *db.Store) error { return s.RecordInventory(j.w, raw) })
+}
 func (j *job) execute() (string, string) {
 	if j.w.Action == "inventory" {
-		raw, e := j.remote.read(j.ctx, j.wp()+inventory.RefreshCommand(), 180*time.Second)
-		if e != nil || j.guard(func(s *db.Store) error { return s.RecordInventory(j.w, raw) }) != nil {
+		if j.refreshInventory() != nil {
 			return "failed", "inventory_failed"
 		}
 		return "ok", "inventory_refreshed"
@@ -321,6 +327,7 @@ func (j *job) execute() (string, string) {
 		if e != nil {
 			return "blocked", "policy_changed"
 		}
+		j.touched = true
 		j.uncertain = true
 		if _, e = j.remote.read(j.ctx, j.wp()+u.Command, 10*time.Minute); e != nil {
 			return "failed", "verify_remote_state"

@@ -16,7 +16,7 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 #trustAddress{font-size:18px;overflow-wrap:anywhere}#trustDigest{background:#e8f3f1;padding:12px;font-size:15px}footer{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}#rejectHost{background:#e6edf2;color:#233c50}
 .draftBar{position:sticky;top:0;background:#f3f6fa;padding:12px;border-radius:8px}.draftBar button{background:#365067;padding:7px 12px}.draftBar output{font-size:13px;font-weight:500}
 #rootsHelp{font-size:14px;color:#365067;background:#eff4f8;border-radius:8px;padding:12px 16px}#rootsHelp summary{margin-top:8px}
-#manual{background:#eff4f8;border-radius:10px;padding:12px 20px;margin-top:20px}#manual h2{margin:0}#history td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:190px}#older{margin-top:16px}
+#manual{background:#eff4f8;border-radius:10px;padding:12px 20px;margin-top:20px}#manual h2{margin:0}#history td:last-child{white-space:normal;overflow-wrap:anywhere;min-width:190px}
 #ageBox,#available,#feed{white-space:pre-wrap;padding:14px;background:#eff4f8;border-radius:10px;font:14px/1.6 system-ui,sans-serif}#ageState{font-weight:400}#feed{font-size:16px;font-weight:600}#sites td,#sites th{padding:10px 7px}
 .tools{display:flex;flex-wrap:wrap;gap:10px}.secondary{background:#e5edf3;color:#193e4b}.secondary:hover{color:white}#detailTitle,#planTitle{margin-top:20px;overflow-wrap:anywhere}
 #detailUpdates,#detailInfo{font:15px/1.65 system-ui,sans-serif;background:#eff4f8;border-radius:10px;padding:18px}
@@ -32,3 +32,16 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 #restoreGuide pre{padding:16px;background:#122d41;color:#f5fbff;border-radius:10px;font:14px/1.6 monospace;user-select:all}
 #restoreGuide h2{font-size:20px}#restoreGuide p{max-width:90ch}
 #clientVersion{display:inline-block;vertical-align:middle;font:600 13px/1.5 system-ui,sans-serif;letter-spacing:.02em;border:1px solid #427078;background:#193e4b;color:#b8f5e1;border-radius:20px;margin-left:8px;padding:3px 11px}
+#updateDot{width:11px;height:11px;display:inline-block;margin-left:9px;border-radius:50%;box-shadow:0 0 0 2px white;vertical-align:1px}
+#updateDot[hidden]{display:none}#updateDot.pending{background:#e8ae04}#updateDot.critical{background:#d32e41}
+#sites .clean{background:#ecf9f1;color:#11573a}#sites .pending{background:#fff8d8;color:#704b00}#sites .critical{background:#fff0ee;color:#8e202d}#sites .uncertain{background:#f4f6f9;color:#465b6a}
+#sites td:first-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;min-width:135px}#sites td:last-child{white-space:normal;min-width:180px}#sites td:last-child button{margin:2px}
+#sites .severity,.severity{font-size:13px;font-weight:650;border-radius:6px;padding:5px 9px;white-space:nowrap;display:inline-block}
+#sites .severity.clean,.severity.clean{background:#d0f0dd;color:#105637}#sites .severity.critical,.severity.critical{background:#ffd8d5;color:#93182a}
+#sites .severity.pending,.severity.pending{background:#ffea94;color:#684300}#sites .severity.uncertain,.severity.uncertain{background:#e2e8ef;color:#394f60}
+#sites .severity:hover{outline:2px solid currentColor}
+#components>div,#history>div{overflow:auto}#components h2{font-size:19px}#components td:first-child{font-weight:600;white-space:normal;overflow-wrap:anywhere;min-width:150px}#components td:nth-child(3),#components td:nth-child(4){font-variant-numeric:tabular-nums}
+#components p,#historyCount,#detailUpdates{font-size:14px;color:#425971}
+#filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;max-width:none;padding:18px;border-radius:12px;background:#eff4f8}
+#filters .fieldWrap{min-width:0;margin:0}#filters footer{grid-column:1/-1}#filters label{font-weight:600}#filters select,#filters input{background:white;font-weight:400;padding:8px}
+#history footer{margin-top:12px;align-items:center}#history td,#history th{padding:10px 8px;white-space:normal;overflow-wrap:anywhere}#history td:nth-child(4){max-width:245px}#history #pageNo{font-weight:600}
