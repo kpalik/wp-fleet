@@ -14,15 +14,15 @@ func (s *Store) Sites() (json.RawMessage, error) {
 	raw, err := s.scalar(`SELECT json_group_array(json_object(
  'id',id,'host_id',host_id,'host',address,'path',path,'layout',layout,
  'wp_version',wp_version,'last_seen',last_seen,'home',home,'title',title,'runtime',json(runtime),
- 'state',state,'host_state',host_state,'uploads_path',uploads_path,
+ 'readiness',readiness,'state',state,'host_state',host_state,'uploads_path',uploads_path,
  'profile',backup_profile,'backup_hours',backup_hours,'update_hours',4,
  'backup',json(CASE auto_backup WHEN 1 THEN 'true' ELSE 'false' END),
  'update',json(CASE auto_update WHEN 1 THEN 'true' ELSE 'false' END),
  'version',policy_version,'backup_cron_utc',backup_cron,'update_cron_utc',update_cron))
- FROM (SELECT s.*,h.address,h.state AS host_state,d.home,d.title,d.runtime,
+ FROM (SELECT s.*,c.reason AS readiness,h.address,h.state AS host_state,d.home,d.title,d.runtime,
  (SELECT cron_utc FROM schedules WHERE site_id=s.id AND action='backup' AND enabled=1) AS backup_cron,
  (SELECT cron_utc FROM schedules WHERE site_id=s.id AND action='update' AND enabled=1) AS update_cron
- FROM sites s JOIN hosts h ON h.id=s.host_id LEFT JOIN site_details d ON d.site_id=s.id ORDER BY h.id,s.path)`)
+ FROM sites s JOIN site_check c ON c.site_id=s.id JOIN hosts h ON h.id=s.host_id LEFT JOIN site_details d ON d.site_id=s.id ORDER BY h.id,s.path)`)
 	return json.RawMessage(raw), err
 }
 

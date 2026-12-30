@@ -94,7 +94,7 @@ func TestMonitorRoundtrip(t *testing.T) {
 	if w, _, err := s.Claim(); err != nil || w.ID != 0 {
 		t.Fatal("partial inventory", err)
 	}
-	if e = s.RecordScan(id, []inventory.Site{site}, "ok"); e != nil {
+	if e = s.RecordScan(id, []inventory.Site{site}, "partial"); e != nil {
 		t.Fatal(e)
 	}
 	w, _, err := s.Claim()
@@ -143,6 +143,35 @@ func TestManualHistory(t *testing.T) {
 		t.Fatal(e)
 	}
 
+	other := site
+	other.Path = "/var/www/b"
+	if e = s.RecordScan(id, []inventory.Site{site, other}, "ok"); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.RecordScan(id, []inventory.Site{site}, "partial"); e != nil {
+		t.Fatal(e)
+	}
+	for _, action := range []string{"inventory", "update"} {
+		req := ManualRequest{Site: 2, Version: 1, Request: "omit-" + action, Action: action, Profile: "auto"}
+		if _, err := s.Manual(req); err != ErrPolicy || s.ManualConflict(req) != "unconfirmed" {
+			t.Fatal("old data allowed", action, err)
+		}
+		req.Site = 1
+		if _, err := s.Manual(req); err != nil {
+			t.Fatal("good site blocked", action, err)
+		}
+		req.Request += "duplicate"
+		if _, err := s.Manual(req); err != ErrPolicy || s.ManualConflict(req) != "duplicate" {
+			t.Fatal("duplicate diagnostic", err)
+		}
+		job, _, err := s.Claim()
+		if err != nil || job.Action != action || job.Site != 1 {
+			t.Fatal("partial host", job, err)
+		}
+		if e = s.Finish(job, "ok", "test"); e != nil {
+			t.Fatal(e)
+		}
+	}
 	m1 := ManualRequest{Site: 1, Version: 1, Request: "one", Action: "backup", Profile: "auto", Execution: Execution{Recipient: "demo"}}
 	first, e := s.Manual(m1)
 	if e != nil || first == 0 {
@@ -161,7 +190,7 @@ func TestManualHistory(t *testing.T) {
 	if e = s.Enqueue(); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.expect("SELECT status FROM jobs", "cancelled"); e != nil {
+	if e = s.expect("SELECT status FROM jobs WHERE action='backup'", "cancelled"); e != nil {
 		t.Fatal(e)
 	}
 	if _, e = s.Manual(m1); e != nil {
@@ -213,5 +242,69 @@ func TestManualHistory(t *testing.T) {
 	older, e := s.History(rows[0].ID)
 	if e != nil || bytes.Contains(older, []byte("lost")) {
 		t.Fatal(string(older), e)
+	}
+}
+
+func TestEditMonitor(t *testing.T) {
+	s, e := Init(filepath.Join(t.TempDir(), "fleet.db"), make([]byte, 32))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.Close()
+	ref, e := s.SaveIdentity([]byte("fixture-key"), [32]byte{42}, false)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m := Monitor{Address: "test.invalid", Login: "operator", Client: "Shared", Port: 22, HostKey: "fake", Identity: ref, Roots: []string{"/obsolete", "/keep"}, Argv: []string{"wp"}, Metadata: true}
+	id, e := s.AddMonitor(m)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.AddMonitor(m); e == nil {
+		t.Fatal("duplicate account overwrote config")
+	}
+	m.Login = "other"
+	if _, e = s.AddMonitor(m); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.RequestScan(id, "/new"); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.RequestScan(id, "/new"); e != nil {
+		t.Fatal(e)
+	}
+	read := false
+	edit := MonitorEdit{ID: id, Version: 1, Client: "New label", Roots: []string{"/correct", "/keep"}, Argv: []string{"php83", "/bin/wp"}, Metadata: &read}
+	if s.EditMonitor(edit) == nil {
+		t.Fatal("accepted out of date form")
+	}
+	edit.Version = 2
+	for _, bad := range [][]string{nil, {"/a", "/a"}, {"/"}, {"/foo/../x"}, {"relative"}} {
+		x := edit
+		x.Roots = bad
+		if s.EditMonitor(x) == nil {
+			t.Fatal("invalid paths", bad)
+		}
+	}
+	if e = s.RecordScan(id, []inventory.Site{{Path: "/obsolete/site", Layout: "classic"}}, "ok"); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.EditMonitor(edit); e != nil {
+		t.Fatal(e)
+	}
+	if s.EditMonitor(edit) == nil {
+		t.Fatal("version replay")
+	}
+	got, key, e := s.NextMonitor()
+	if e != nil || got.ID != id || !got.Manual || got.Metadata || len(got.Roots) != 2 || got.Roots[0] != "/correct" || got.Roots[1] != "/keep" || got.Argv[0] != "php83" || got.Login != "operator" || got.HostKey != "fake" || string(key) != "fixture-key" {
+		t.Fatal(got, e)
+	}
+	if e = s.FinishScan(got, nil, "ok", nil); e != nil {
+		t.Fatal(e)
+	}
+	for _, q := range []string{"SELECT count(*) FROM sites WHERE state='missing'", "SELECT count(*) FROM events WHERE step='edit_host'", "SELECT count(*) FROM clients c JOIN hosts h ON c.id=h.client_id WHERE h.login='other' AND c.label='Shared'"} {
+		if e = s.expect(q, "1"); e != nil {
+			t.Fatal(q, e)
+		}
 	}
 }

@@ -141,3 +141,9 @@ Po wybraniu **Generuj Ed25519** klucz prywatny zostaje na VPS w SQLCipher. Klien
 ## Wybór komponentów
 
 W planie i przy jednorazowej aktualizacji **Zaznacz wszystkie** obejmuje aktualnie widoczne pozycje, łącznie z tłumaczeniami. Kolejne kliknięcie usuwa zaznaczenie. Kreska oznacza częściowy wybór. Własne identyfikatory spoza listy pozostają w polu ręcznej edycji. Nadal obowiązuje limit 100 elementów. Nowo zainstalowane wtyczki wymagają oddzielnej zgody.
+
+## Poprawianie błędnej ścieżki
+
+W **Serwery → Szczegóły → Edytuj serwer** znajdź [wiersz z błędną ścieżką](../preview/edit-server.png). Zmień ją na wynik `pwd -P` albo kliknij **Usuń**. Jeśli został tylko jeden katalog, popraw jego treść. **Zapisz szkic** pozwala wrócić do niepełnego formularza. **Zapisz i skanuj** zastępuje listę na VPS i zleca inwentaryzację. Sprawdź wynik w szczegółach serwera. Opcja **Dodaj katalog i skanuj** zachowuje wszystkie dotychczasowe wpisy.
+
+W **Wordfence** po zapisaniu klucza API możesz [włączyć harmonogram](automatyzacja.md#harmonogram-wordfence). Do zmiany odstępu nie trzeba ponownie podawać klucza.

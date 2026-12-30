@@ -113,3 +113,11 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Dodano kopiowanie komendy SSH, potwierdzanie wykonania oraz wznawianie szkicu z istniejącą tożsamością. Zbiorczy wybór komponentów działa w planie i jednorazowej aktualizacji.
 - Szczegóły serwera pokazują konfigurację i wyniki. Operator może dopisać katalog i zlecić skan. Migracja 012 dodaje diagnostykę w historii.
 - W Docker Sandbox przeszły testy Go, go vet, SQL, mTLS, klienta 013 → 018, Chromium na danych demonstracyjnych z atrapą schowka oraz inwentaryzacja, aktualizacja i odtworzenie testowego WordPressa przez SSH. Nie wykonywano operacji na rzeczywistych hostingach.
+
+## 019 · Edycja serwerów i pobieranie Wordfence
+
+- Formularz edycji zastępuje listę katalogów, pozwala zmienić etykietę klienta, polecenie i zgodę na WP-CLI. Zachowuje tożsamość SSH i zapisuje lokalne szkice. Migracja 013 chroni przed nadpisaniem równoległych zmian.
+- Migracja 014 dodaje opcjonalny harmonogram pobierania na VPS i trwałą przerwę po HTTP 429. Pobieranie ręczne i okresowe korzystają ze wspólnej blokady i ostatniego udanego indeksu.
+- W Docker Sandbox zweryfikowano migrację z 012, testy Go i go vet, mTLS, ochronę pól SSH, zmianę katalogów, szyfrowane szkice, aktualizację klienta 013 → 019, interfejs w Chromium, aktualizację WordPressa przez SSH i odtworzenie kopii. Harmonogram przetestowano z symulowanym czasem i odpowiedziami 429 oraz 200 bez użycia prawdziwego klucza API. Nie wdrażano na serwerach użytkownika.
+- Migracja 015 pozwala rozróżnić aktualne i pominięte witryny przy partial. W laboratorium przeszły ręczne i automatyczne kopie, aktualizacja WP-CLI oraz odtworzenie przy zasymulowanym błędzie sąsiedniego katalogu. Sprawdzono pomijanie niepotwierdzonej witryny i poprawne dane mimo błędu find.
+- Dodano blokadę przed wdrożeniem jednym przyciskiem, ochronę zajętego serwera i utrzymanie terminu pobrania Wordfence po odblokowaniu. W Chromium przeszła ponowna próba po zajętości bez kolejnego sprawdzania wersji. Test instalatora potwierdził kontrolę wersji, kopię wolumenu i przywrócenie poprzedniego kontenera po błędzie wdrożenia.

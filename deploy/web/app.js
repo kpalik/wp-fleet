@@ -8,8 +8,9 @@ async function api(action, body='') {
   if (res.status===413) throw Error('Formularz przekracza dozwolony rozmiar. Skróć pola.');
   if (res.status===403) throw Error('Sprawdź kod sesji w terminalu.');
   const result = await res.json();
-  if (!res.ok && result.error==='API HTTP 404' && /^(manual|history|backups|scan)/.test(action))
+  if (!res.ok && result.error==='API HTTP 404' && /^(manual|history|backups|scan|edit-host|feed-schedule)/.test(action))
     throw Error('Ta funkcja wymaga aktualizacji VPS. Zablokuj bazę, otwórz Aktualizacja WP Fleet na VPS i sprawdź wersję.');
+  if(!res.ok&&result.error?.startsWith('manual_'))throw Error(blockText(result.error.slice(7)));
   if (!res.ok) throw Error(result.error);
   return result;
 }
@@ -30,7 +31,7 @@ function tab(id) {
   document.querySelectorAll('#workspace section').forEach(s=>s.hidden=s.id!==id);
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));
 }
-document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{if(b.dataset.tab==='archives')return browseArchives();tab(b.dataset.tab);if(b.dataset.tab==='hosts')await loadHosts(true);if(b.dataset.tab==='history')await historyPage();if(['sites','queue'].includes(b.dataset.tab))await pollUpdates();}));
+document.querySelectorAll('nav button').forEach(b=>on(b,async()=>{if(b.dataset.tab==='archives')return browseArchives();tab(b.dataset.tab);if(b.dataset.tab==='hosts')await loadHosts(true);if(b.dataset.tab==='wordfence')await feedStatus();if(b.dataset.tab==='history')await historyPage();if(['sites','queue'].includes(b.dataset.tab))await pollUpdates();}));
 function table(id, titles, data) {
   const out=$(id).querySelector(':scope > div');
   out.replaceChildren();
@@ -56,7 +57,25 @@ function actions(site) {
   }
   return box;
 }
-let previousIndex,feedTimer, feedSerial=0;
+let previousIndex,feedTimer,feedSerial=0,scheduleDirty=false;
+const feedAuto=field('feedSchedule','autoFeed'),minutesInput=field('feedSchedule','feedMinutes');
+$('feedSchedule').addEventListener('input',()=>{
+ scheduleDirty=true;
+ minutesInput.disabled=!feedAuto.checked;
+ $('scheduleNote').textContent='Niezapisane ustawienia';
+});
+on($('feedSchedule'),async()=>{
+ const minutes=feedAuto.checked?Number(minutesInput.value):0;
+ if(feedAuto.checked&&(!Number.isInteger(minutes)||minutes<1||minutes>525600))throw Error('Podaj pełne minuty od 1 do 525600.');
+ if(minutes&&minutes<60&&!confirm('Tak częste pobieranie może wyczerpać limit Wordfence. Zapisać odstęp '+minutes+' min?'))return;
+ $('saveFeedSchedule').disabled=true;
+ try{
+ await api('feed-schedule',JSON.stringify({minutes}));
+ scheduleDirty=false;
+ $('scheduleNote').textContent=minutes?'Harmonogram zapisany.':'Automatyczne pobieranie wyłączone.';
+ await feedStatus();
+ }finally{$('saveFeedSchedule').disabled=false;}
+},'submit');
 async function feedStatus(){
   clearTimeout(feedTimer);
   const serial=++feedSerial;
@@ -66,21 +85,28 @@ async function feedStatus(){
   const messages={
     pending:'Klucz zapisany. Połączenie nie zostało jeszcze sprawdzone.',
     ok:'Połączenie udane. Pobrano indeks Wordfence.',
-    http_429:'Limit zapytań Wordfence (429). Poczekaj na odnowienie limitu. Brak automatycznych prób.',
+    http_429:'Limit zapytań Wordfence (429). Ostatni poprawny indeks pozostaje dostępny.',
     http_401:'Wordfence odrzucił klucz (401). Sprawdź klucz API.',
     http_403:'Wordfence odmówił dostępu (403). Sprawdź uprawnienia klucza.',
     storage:'Nie udało się zapisać indeksu. Sprawdź miejsce na VPS.',
     network:'Nie udało się połączyć z Wordfence. Sprawdź sieć VPS.',
     invalid_feed:'Odpowiedź Wordfence nie zawiera poprawnego indeksu.'
   };
-  $('syncFeed').disabled=!wf.manual_only||!result||wf.running;
-  $('saveToken').disabled=!wf.manual_only||wf.running;
+  const supported=Number.isInteger(wf.interval_minutes),cooldown=wf.retry_at>Date.now()/1000;
+  $('syncFeed').disabled=(!supported&&!wf.manual_only)||!result||wf.running||cooldown;
+  $('saveToken').disabled=(!supported&&!wf.manual_only)||wf.running;
   $('forget').disabled=!result;
+  $('feedSchedule').hidden=!supported||!result;
+  if(!scheduleDirty){
+    feedAuto.checked=wf.interval_minutes>0;
+    minutesInput.disabled=!feedAuto.checked;
+    minutesInput.value=wf.interval_minutes||360;
+  }
   if(!wf.running&&!$('workspace').hidden&&wf.index_at!==previousIndex){
     if(previousIndex!==undefined)await pollUpdates();
     previousIndex=wf.index_at;
   }
-  $('feedMode').textContent=wf.manual_only?'Tylko ręcznie. Zapis klucza i odświeżanie panelu nie wysyłają zapytań do Wordfence.':'Uwaga! Starsza wersja VPS pobiera dane automatycznie. Zaktualizuj serwer. Aby zatrzymać pobieranie wcześniej, usuń klucz lub zablokuj bazę.';
+  $('feedMode').textContent=supported?(wf.interval_minutes?'Automatycznie co '+wf.interval_minutes+' min · Następna próba '+date(wf.next_check):'Tylko ręcznie. Harmonogram jest wyłączony.')+(cooldown?' Przerwa po przekroczeniu limitu do '+date(wf.retry_at)+'.':''):wf.manual_only?'Tylko ręcznie. Aby ustawić harmonogram, zaktualizuj VPS do 019.':'Zaktualizuj VPS, aby zarządzać pobieraniem danych.';
   $('feed').textContent=wf.running?'Pobieranie danych z Wordfence…':!result?'Brak zapisanego klucza.':
     (messages[result]||'Wynik pobrania · '+result)+(wf.checked?' · '+date(wf.checked):'');
   $('feedData').textContent=!wf.running&&result==='ok'?'Wydania z poprawkami w całym indeksie Wordfence · '+wf.count.toLocaleString('pl-PL')+
@@ -89,6 +115,7 @@ async function feedStatus(){
     const days=Math.max(0,Math.floor((Date.now()/1000-wf.index_at)/86400));
     $('feedData').textContent=wf.index_at?'Aktywny indeks · '+date(wf.index_at)+' · '+wf.index_count.toLocaleString('pl-PL')+' wydań · wiek w dniach '+days+'. '+(days>=1?'Uwaga, nowszych poprawek może brakować. ':'')+'Pozostaje aktywny do zastąpienia lub usunięcia.':'Brak zapisanego indeksu. Pobierz go raz po odnowieniu limitu, aby umożliwić automatyczne poprawki bezpieczeństwa.';
   }
+  if(supported&&!wf.running&&(wf.interval_minutes||cooldown))feedTimer=setTimeout(()=>feedStatus().catch(()=>{}),30000);
   if(wf.valid_until&&!wf.running)feedTimer=setTimeout(()=>feedStatus().catch(()=>{}),Math.max(5000,Math.min(3901000,1000*(wf.valid_until+1)-Date.now())));
   if(wf.running)feedTimer=setTimeout(()=>feedStatus().catch(()=>{$('feed').textContent='Brak odpowiedzi VPS. Odśwież panel, aby sprawdzić wynik.';}),2500);
 }
@@ -105,7 +132,7 @@ function updates(s){
 }
 function currentScan(s){
  const times=s.runtime?.checked;
- return !s.runtime?.refresh_failed&&s.state==='active'&&s.host_state==='verified'&&s.last_seen>Date.now()/1000-7200&&
+ return (!s.readiness||s.readiness==='ready')&&!s.runtime?.refresh_failed&&s.state==='active'&&s.host_state==='verified'&&s.last_seen>Date.now()/1000-7200&&
    ['core','plugins','themes'].every(k=>times?.[k]>Date.now()/1000-86400);
 }
 const critical=c=>typeof c.cvss==='number'&&c.cvss>=9&&c.cvss<=10;
@@ -122,7 +149,32 @@ function updateCount(s){
  on(button,()=>details(s));
  return button;
 }
+function blockText(reason){
+ return ({
+   unknown:'Na koncie jest zadanie w stanie unknown. Sprawdź kolejkę i zweryfikuj wynik na hostingu.',
+   blocked:'Konto SSH jest zablokowane.',
+   metadata_off:'Odczyt WP-CLI jest wyłączony. Wybierz Szczegóły serwera → Edytuj serwer i włącz odczyt metadanych.',
+   pending:'Oczekiwanie na wynik skanu. Sprawdź szczegóły serwera.',
+   connection:'Nie udało się potwierdzić połączenia SSH. Sprawdź szczegóły serwera.',
+   paused:'Obsługa witryny jest wstrzymana.',
+   missing:'Witryny nie ma w bieżącym zakresie. Sprawdź jej katalog na serwerze.',
+   layout:'Nie rozpoznano rodzaju instalacji. Sprawdź katalog witryny.',
+   unconfirmed:'Ostatni skan nie potwierdził metadanych tej witryny. Sprawdź błędy w szczegółach serwera i wybierz Skanuj teraz.',
+   stale:'Metadane tej witryny są starsze niż dwie godziny. W szczegółach serwera wybierz Skanuj teraz.',
+   version:'Plan lub konfiguracja witryny uległy zmianie. Odśwież witryny i ponów operację.',
+   duplicate:'Takie zadanie dla tej witryny już czeka w kolejce lub trwa. Sprawdź jego wynik w Kolejce.',
+   profile:'Sprawdź profil kopii i rodzaj instalacji. Dla Bedrock dostępne są kopie i sprawdzanie wersji.'
+ })[reason]||'Odśwież dane witryny i sprawdź stan serwera.';
+}
+on($('siteHost'),async()=>{
+ const id=detailSite.host_id;
+ await loadHosts(true);
+ const h=hostRows.find(h=>h.id===id);
+ if(!h)throw Error('Nie odnaleziono serwera.');
+ hostID=id;$('rootForm').reset();$('scanNote').textContent='';tab('server');paintHost(h);window.scrollTo(0,0);
+});
 function renderComponents(s){
+ $('siteBlock').textContent=s.readiness&&s.readiness!=='ready'?blockText(s.readiness):'';
  const items=Array.isArray(s.runtime?.components)?s.runtime.components:[];
  const rank=c=>c.available&&c.available!==c.version?(critical(c)?0:1):2;
  const sorted=[...items].sort((a,b)=>rank(a)-rank(b)||String(a.slug).localeCompare(String(b.slug),'pl'));
@@ -217,23 +269,24 @@ async function refresh() {
   const session=await api('session');
   $('signin').hidden=true;
   $('maintenance').hidden=false;
-  $('upgrade').hidden=true;
+  $('upgrade').hidden=!candidate;
+  $('upgrade').textContent=session.locked?'Zaktualizuj serwer':'Zablokuj i zaktualizuj';
   $('refresh').hidden=false;
   $('lock').hidden=$('workspace').hidden=session.locked;
   $('locked').hidden=!session.locked;
   $('status').textContent=session.locked?'Baza zablokowana':'Sesja do '+new Date(session.expires).toLocaleString('pl-PL');
   if (session.locked) {
     document.querySelectorAll('form').forEach(f=>f.reset());
-    document.querySelectorAll('pre:not(#exportKey):not(#encryptKey),section>div:not(.tools),#choices,#detailTitle,#detailPath,#checkResult,#feed,#site,#suggestion').forEach(e=>e.replaceChildren());
+    document.querySelectorAll('pre:not(#exportKey):not(#encryptKey),section>div:not(.tools),#siteBlock,#choices,#detailTitle,#detailPath,#checkResult,#feed,#site,#suggestion').forEach(e=>e.replaceChildren());
     $('fingerprint').textContent='';
     $('verifyHost').hidden=true;
     clearTrust();
     resetArchives();
-    knownSites=[];hostRows=[];hostID=0;hostSeq++;
+    knownSites=[];hostRows=[];hostID=0;hostSeq++;resetConfig();
     for(const id of ['hostConfig','hostIssues','hostTitle','hostResult','scanNote'])$(id).replaceChildren();
     setInstall('');
     clearTimeout(feedTimer);
-    feedSerial++;
+    feedSerial++;scheduleDirty=false;$('scheduleNote').textContent=$('feedMode').textContent='';
     ageDefault='';
     $('ageState').textContent=$('feedData').textContent='';
     historySerial++;appliedFilters=null;cursors=[0];nextCursor=0;
@@ -243,7 +296,7 @@ async function refresh() {
     choicesFor('Host',[]);choicesFor('Site',[]);
     $('historyCount').textContent=$('pageNo').textContent='';
     $('receipt').textContent='';
-    for(const kind of ['host','policy']) resetDraft(kind);
+    for(const kind of ['host','policy','config']) resetDraft(kind);
     selected=detailSite=null;
     tab('sites');
     return;
@@ -277,9 +330,10 @@ function historyInfo(e){
 }
 const scanLabel=h=>h.scanning?'Skan trwa':({pending:'Oczekuje',ok:'Zakończony',partial:'Częściowy',error:'Błąd'})[h.result]||'—';
 function paintHost(h){
+ $('editHost').disabled=h.state==='blocked';
  $('hostTitle').textContent=h.login+'@'+h.address+':'+h.port;
  $('hostResult').textContent=scanLabel(h)+' · Ostatnie sprawdzenie '+date(h.checked_at)+(h.result==='pending'||h.scanning?' · Wynik pojawi się automatycznie.':' · Kolejny skan '+date(h.next_check));
- $('hostIssues').replaceChildren(issueList(h.issues,['partial','error'].includes(h.result)));
+ $('hostIssues').replaceChildren(issueList(h.result==='pending'?[]:h.issues,['partial','error'].includes(h.result)));
  $('hostConfig').replaceChildren();
  for(const [key,value] of [['Klient',h.client],['Stan konta',h.state],['Tożsamość SSH',h.identity],['Klucz hosta',h.host_key],['PHP i WP-CLI',h.argv?.join(' ')],['Odczyt metadanych',h.read_metadata?'Tak':'Nie'],['Katalogi skanowania',h.roots.join('\n')]]){
  const term=document.createElement('dt'),desc=document.createElement('dd');term.textContent=key;desc.textContent=value||'—';$('hostConfig').append(term,desc);
@@ -334,6 +388,97 @@ on($('rootForm'),()=>{
  if(!root.startsWith('/')||root.includes('|'))throw Error('Podaj jeden pełny katalog z pwd -P.');
  return requestScan(root);
 },'submit');
+let editingHost=null, directoryID=0;
+function resetConfig(){
+ editingHost=null;
+ $('config').reset();
+ $('directoryRows').replaceChildren();
+ $('configAccount').textContent='';
+}
+function directoryValues(){
+ return [...$('directoryRows').querySelectorAll('input')].map(el=>el.value);
+}
+function directoryButtons(){
+ const rows=$('directoryRows').children;
+ $('moreDirectory').disabled=rows.length>=12;
+ for(const row of rows)row.querySelector('.removeDirectory').disabled=rows.length===1;
+}
+function addDirectory(value){
+ const row=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input'),remove=document.createElement('button');
+ input.required=true;input.id='directory'+(++directoryID);input.value=value;
+ input.placeholder='/home/login/public_html';input.spellcheck=false;
+ label.append('Katalog',input);
+ remove.type='button';remove.className='secondary removeDirectory';remove.textContent='Usuń';
+ remove.addEventListener('click',()=>{row.remove();directoryButtons();changed('config');});
+ row.append(label,remove);
+ $('directoryRows').append(row);
+ addTip(input,'Katalog skanowania','Wklej jedną ścieżkę z pwd -P. Dla Bedrock wskaż katalog projektu. Przycisk Usuń wyklucza ten wpis z przyszłych skanów po zapisaniu formularza.');
+ const issue=editingHost.issues?.find(i=>i.path===value);
+ if(issue){
+ const note=document.createElement('p');note.textContent='Ostatni skan · '+issueText(issue);
+ row.append(note);
+ }
+ directoryButtons();
+ return input;
+}
+function returnToHost(){
+ const h=hostRows.find(item=>item.id===hostID);
+ tab(h?'server':'hosts');
+ if(h)paintHost(h);
+ window.scrollTo(0,0);
+}
+async function configureHost(h,v=null){
+ if(!h)throw Error('Nie znaleziono konta. Odśwież listę serwerów.');
+ if(!h.config_version)throw Error('Edycja wymaga aktualizacji WP Fleet na VPS do wersji 019.');
+ await flushDrafts();
+ resetDraft('config');resetConfig();
+ editingHost=h;
+ hostID=h.id;
+ $('configAccount').textContent=h.login+'@'+h.address+':'+h.port+' · Adres, port, login i klucze SSH są przypisane do konta. Dla innego konta dodaj osobny serwer.';
+ field('config','editClient').value=h.client;
+ field('config','editArgv').value=h.argv.join(' ');
+ field('config','editMetadata').checked=!!h.read_metadata;
+ for(const dir of v?JSON.parse(v.directories):h.roots)addDirectory(dir);
+ tab('editServer');window.scrollTo(0,0);
+}
+on($('editHost'),()=>configureHost(hostRows.find(h=>h.id===hostID)));
+on($('cancelConfig'),async()=>{await flushDrafts();returnToHost();await loadHosts(true);});
+on($('saveConfig'),()=>saveDraft('config'));
+on($('moreDirectory'),()=>{addDirectory('').focus();changed('config');});
+on($('config'),async()=>{
+ const h=editingHost;
+ if(!h)return;
+ const roots=directoryValues().map(v=>v.trim().replace(/\/+$/,''));
+ if(!roots.length||roots.length>12||new Set(roots).size!==roots.length||roots.some(p=>!p.startsWith('/')||p.includes('//')||p.split('/').some(v=>v==='.'||v==='..')||/[*?\[\]]/.test(p)||new TextEncoder().encode(p).length>=1024))
+ throw Error('Podaj od 1 do 12 różnych pełnych ścieżek z pwd -P, każdą w oddzielnym polu.');
+ const data={id:h.id,config_version:h.config_version,client:field('config','editClient').value.trim(),roots,argv:field('config','editArgv').value.trim().split(/\s+/),read_metadata:field('config','editMetadata').checked};
+ const removed=h.roots.filter(p=>!roots.includes(p));
+ const warnings=[];
+ if(removed.length)warnings.push('Z listy katalogów znikną następujące wpisy\n'+removed.join('\n'));
+ if(!data.read_metadata&&h.read_metadata)warnings.push('Zadania kopii i aktualizacji zostaną wstrzymane.');
+ if(data.read_metadata&&(!h.read_metadata||roots.some(p=>!h.roots.includes(p))||data.argv.join(' ')!==h.argv.join(' ')))warnings.push('WP-CLI może uruchomić kod instalacji we wszystkich wskazanych katalogach. Potwierdź, że im ufasz.');
+ if(warnings.length&&!confirm(warnings.join('\n\n')+'\n\nZapisać ustawienia i przeskanować konto '+h.login+'@'+h.address+'?'))return;
+ $('submitConfig').disabled=true;
+ try{
+ await saveDraft('config');
+ if(editingHost!==h)return;
+ const controls=[...$('config').elements].filter(el=>!el.disabled);
+ controls.forEach(el=>el.disabled=true);
+ try{await api('edit-host',JSON.stringify(data));}
+ catch(e){
+ if(e.message==='API HTTP 400')throw Error('Sprawdź etykietę klienta (do 100 bajtów) i polecenie WP-CLI. Podaj wp lub pełną ścieżkę, opcjonalnie po ścieżce do PHP.');
+ if(e.message==='API HTTP 409')throw Error('Zachowano szkic. Konfiguracja zmieniła się, trwa skan lub zadanie albo konto jest zablokowane. Wróć do szczegółów i sprawdź stan.');
+ throw e;
+ }finally{controls.forEach(el=>el.disabled=false);}
+ if(editingHost!==h)return;
+ await finishDraft('config');
+ resetConfig();
+ $('rootForm').reset();
+ tab('server');
+ $('scanNote').textContent='Zapisano ustawienia. Zlecono ponowny skan.';
+ await loadHosts(true);await listDrafts();window.scrollTo(0,0);
+ }finally{$('submitConfig').disabled=false;}
+},'submit');
 on($('signin'),async()=>{code=field('signin','code').value.trim();$('signin').reset();await refresh();},'submit');
 on($('refresh'),async()=>{
   await refresh();
@@ -347,11 +492,11 @@ on($('token'),async()=>{
   const token=field('token','token').value.trim();
   if(!token)throw Error('Podaj klucz API.');
   await api('set-key',token);
-  $('token').reset();
+  $('token').reset();scheduleDirty=false;$('scheduleNote').textContent='';
   $('feed').textContent='Zapisano klucz. Połączenie nie zostało jeszcze sprawdzone.';
   await feedStatus();
 },'submit');
-on($('forget'),async()=>{if(confirm('Usunąć klucz i zapisany indeks Wordfence? Automatyczne poprawki wymagające indeksu zostaną wstrzymane.')){await api('forget');await refresh();}});
+on($('forget'),async()=>{if(confirm('Usunąć klucz i zapisany indeks Wordfence? Automatyczne poprawki wymagające indeksu zostaną wstrzymane.')){await api('forget');scheduleDirty=false;$('scheduleNote').textContent='';await refresh();}});
 on($('hint'),async()=>{
   const data=await api('suggest',field('host','address').value);
   field('host','port').value=data.port;
@@ -406,7 +551,7 @@ on($('host'),async()=>{
   data.read_metadata=!!data.read_metadata;
   try { await api('add',JSON.stringify(data)); }
   catch(err) {
-    if(err.message==='API HTTP 409') throw Error('Konflikt zapisu. Sprawdź zapisany klucz hosta, konto i tożsamość SSH. Istniejącego klucza nie zmieniono.');
+    if(err.message==='API HTTP 409') throw Error('Konflikt zapisu. Jeśli konto już istnieje, wybierz Serwery → Szczegóły → Edytuj serwer. Sprawdź też tożsamość SSH.');
     throw err;
   }
   await finishDraft('host');
@@ -420,7 +565,7 @@ on($('host'),async()=>{
 },'submit');
 let cursors=[0],appliedFilters=null,historySerial=0;
 const originLabel=a=>({operator:'Operator',scheduler:'Harmonogram'})[a]||a;
-const kindNames={backup:'Kopia',update:'Aktualizacja',inventory:'Sprawdzenie wersji',discover:'Skan',monitor:'Dodanie serwera',automation:'Plan',ssh_identity:'Klucz SSH',connect:'Połączenie',restore:'Odtworzenie',verify:'Weryfikacja'};
+const kindNames={backup:'Kopia',update:'Aktualizacja',inventory:'Sprawdzenie wersji',discover:'Skan',monitor:'Dodanie serwera',edit_host:'Edycja serwera',wordfence:'Wordfence',feed_schedule:'Harmonogram Wordfence',automation:'Plan',ssh_identity:'Klucz SSH',connect:'Połączenie',restore:'Odtworzenie',verify:'Weryfikacja'};
 const stepNames={...kindNames,queued:'Zlecenie',finish:'Koniec',expire:'Wygaśnięcie',translations:'Tłumaczenia',policy:'Zmiana zasad',profile:'Zmiana profilu',interval:'Zmiana odstępu'};
 const filterEl=k=>field('filters','hist'+k);
 function choicesFor(name,options){
@@ -500,7 +645,7 @@ for(const action of ['backup','update']) {
       tab('queue');
       await refresh();
     }catch(err){
-      if(err.message==='API HTTP 409')throw Error('Sprawdź kolejkę, profil i wynik skanu z metadanymi z ostatnich 2 godzin. Odśwież witryny przed ponowieniem.');
+      if(err.message==='API HTTP 409')throw Error('VPS nie podał powodu odmowy. Zaktualizuj serwer do 019 i ponów skan.');
       if(err.message==='API HTTP 400')throw Error('Sprawdź publiczny klucz age, adres HTTPS i listę komponentów.');
       throw err;
     }finally{button.disabled=false;}
@@ -602,7 +747,7 @@ on($('checkSite'),async()=>{
  }catch(e){
    $('checkSite').disabled=false;
    if(e.message==='API HTTP 400')throw Error('Sprawdzanie wymaga aktualizacji VPS do 015.');
-   if(e.message==='API HTTP 409')throw Error('Sprawdź kolejkę i skan z metadanymi z ostatnich dwóch godzin.');
+   if(e.message==='API HTTP 409')throw Error('VPS nie podał powodu odmowy. Zaktualizuj serwer do 019 i ponów skan.');
    throw e;
  }
 });
@@ -795,14 +940,18 @@ function displayVersion(v){
   const ready=v.image===v.latest;
   $('versions').textContent='Obraz: '+running+' · Repozytorium VPS: '+v.current.slice(0,10)+' · GitHub: '+candidate.slice(0,10)+
     (ready?' · Wersja aktualna.':v.image==='unknown'?' · Pierwsze wdrożenie oznaczy obraz wersją.':' · Dostępna aktualizacja.');
+  if(ready)candidate='';
   $('upgrade').hidden=ready;
+  $('upgrade').textContent=$('locked').hidden?'Zablokuj i zaktualizuj':'Zaktualizuj serwer';
 }
 async function versionRequest(install){
+  const target=candidate;
+  candidate='';
   $('upgrade').hidden=true;
   $('checkVersion').disabled=$('unlock').disabled=$('refresh').disabled=true;
   $('versions').textContent=install?'Budowanie, kopia bazy i kontrola API. Może to potrwać kilka minut…':'Sprawdzam GitHub i VPS…';
   try {
-    const data=await api(install?'upgrade':'version',install?candidate:'');
+    const data=await api(install?'upgrade':'version',install?target:'');
     if(install) await refresh();
     displayVersion(data);
     if(install) $('versions').textContent+=' Odblokuj bazę, aby wznowić zadania.';
@@ -814,8 +963,19 @@ async function versionRequest(install){
 }
 on($('checkVersion'),()=>versionRequest(false));
 on($('upgrade'),async()=>{
-  if($('locked').hidden) throw Error('Sprawdź kolejkę, poczekaj na koniec zadań i zablokuj bazę. Następnie sprawdź wersję ponownie.');
-  if(confirm('Wdrożyć na VPS wersję '+candidate+'? Serwer na krótko się zatrzyma. Baza pozostanie zablokowana.')) await versionRequest(true);
+  if(!candidate||!confirm(($('locked').hidden?'Zablokować bazę i wdrożyć':'Wdrożyć')+' na VPS wersję '+candidate+'? Serwer na krótko się zatrzyma. Po aktualizacji odblokuj bazę.'))return;
+  $('upgrade').disabled=$('lock').disabled=$('checkVersion').disabled=$('refresh').disabled=true;
+  try{
+    if($('locked').hidden){
+      await flushDrafts();
+      $('versions').textContent='Sprawdzam zadania i blokuję bazę…';
+      await api('lock-idle');
+      await refresh();
+      if($('locked').hidden)throw Error('Nie potwierdzono blokady bazy. Przerwano wdrożenie.');
+    }
+    await versionRequest(true);
+  }catch(e){$('versions').textContent=e.message+' · Wybrana wersja '+candidate.slice(0,10);}
+  finally{$('upgrade').disabled=$('lock').disabled=$('checkVersion').disabled=$('refresh').disabled=false;}
 });
 let knownSites=[];
 const edits={};
@@ -826,7 +986,8 @@ function resetDraft(kind){
 }
 function valuesFor(kind){
   const values=Object.fromEntries(new FormData($(kind)));
-  if(kind==='host'){values.install=$('install').textContent;values.installed=$('installed').disabled?'yes':'';}
+  if(kind==='config')Object.assign(values,{server:String(editingHost.id),version:String(editingHost.config_version),title:editingHost.login+'@'+editingHost.address+':'+editingHost.port,directories:JSON.stringify(directoryValues())});
+  else if(kind==='host'){values.install=$('install').textContent;values.installed=$('installed').disabled?'yes':'';}
   else Object.assign(values,{site:String(selected.id),version:String(selected.version),title:selected.home||selected.path});
   return values;
 }
@@ -854,7 +1015,7 @@ async function saveDraft(kind){
   await edit.queue;
 }
 async function flushDrafts(){
-  for(const kind of ['host','policy']){
+  for(const kind of ['host','policy','config']){
     if(edits[kind].dirty)await saveDraft(kind);
     else await edits[kind].queue;
   }
@@ -870,7 +1031,13 @@ async function finishDraft(kind){
 async function openDraft(d){
   await flushDrafts();
   const kind=d.kind,v=d.values;
-  if(kind==='policy'){
+  if(kind==='config'){
+    await loadHosts();
+    const h=hostRows.find(h=>String(h.id)===v.server);
+    if(!h||h.login+'@'+h.address+':'+h.port!==v.title)throw Error('Nie znaleziono konta SSH ze szkicu.');
+    if(String(h.config_version)!==v.version&&!confirm('Serwer ma nowsze ustawienia. Aktualne katalogi na VPS\n'+h.roots.join('\n')+'\nPolecenie '+h.argv.join(' ')+'\nKlient '+h.client+'\nOdczyt metadanych '+(h.read_metadata?'tak':'nie')+'\nOtworzyć starszy szkic? Przed zapisem sprawdź wszystkie ustawienia.'))return;
+    await configureHost(h,v);
+  }else if(kind==='policy'){
     const s=knownSites.find(s=>String(s.id)===v.site);
     if(!s)throw Error('Brak witryny. Odśwież listę witryn. Szkic został zachowany.');
     if(String(s.version)!==v.version&&!confirm('Plan zmienił się na VPS. Otworzyć szkic do porównania? Sprawdź wszystkie pola przed zapisem.'))return;
@@ -909,11 +1076,12 @@ async function listDrafts(){
       if(edits[d.kind].id===d.id){
         resetDraft(d.kind);
         if(d.kind==='host')blankHost();
+        if(d.kind==='config')resetConfig();
       }
       await listDrafts();
     });
     buttons.append(edit,remove);
-    return [d.kind==='host'?'Serwer':'Plan',v.title||v.client||v.address||'Bez nazwy',v.installed==='yes'?'Potwierdzono komendę SSH':'Niekompletny',date(d.at),buttons];
+    return [d.kind==='config'?'Edycja serwera':d.kind==='host'?'Serwer':'Plan',v.title||v.client||v.address||'Bez nazwy',v.installed==='yes'?'Potwierdzono komendę SSH':'Niekompletny',date(d.at),buttons];
   }));
 }
 function blankHost(){
@@ -922,7 +1090,7 @@ function blankHost(){
   $('manualKey').open=false;
   keyBox.dispatchEvent(new Event('input'));
 }
-for(const kind of ['host','policy']){
+for(const kind of ['host','policy','config']){
   resetDraft(kind);
   $(kind).addEventListener('input',()=>changed(kind));
 }
@@ -938,7 +1106,7 @@ window.addEventListener('beforeunload',event=>{
 });
 const guides={
  code:['Kod sesji','Skopiuj jednorazowy kod z terminala uruchomionego klienta, widoczny obok adresu panelu. Nowe uruchomienie tworzy nowy kod.'],
- token:['Klucz API Wordfence','Wklej token z konta Wordfence Intelligence. Po zapisie pole się czyści. Dane pobierzesz osobnym przyciskiem, gdy pozwoli na to limit.'],
+ token:['Klucz API Wordfence','Wklej token z konta Wordfence Intelligence. Po zapisie pole się czyści. Dane pobierzesz ręcznie lub według osobnego harmonogramu. Zmiana klucza wyłącza harmonogram.'],
  client:['Klient','Wpisz nazwę klienta lub własną etykietę grupującą witryny, np. Pracownia.'],
  address:['Adres hostingu','Podaj nazwę serwera używaną do logowania przez SSH, np. ssh.example.org, bez https://, użytkownika, portu i katalogu.'],
  port:['Port SSH','Wpisz numer portu podany przez hosting. Standardowo jest to 22. Port może być inny niż przy łączeniu z VPS.'],
@@ -963,7 +1131,7 @@ const glossary=[
  ['VPS, hosting i SSH','VPS to serwer z WP Fleet i magazynem kopii. Hosting przechowuje WordPressa. SSH szyfruje połączenia. Klucz operatora do VPS i klucz VPS do hostingu mają różne zastosowania. Odcisk identyfikuje serwer.'],
  ['WordPress, Bedrock, PHP i WP-CLI','Rdzeń to podstawowy kod WordPressa. Wtyczki dodają funkcje, motywy zmieniają wygląd. Bedrock to układ projektu zarządzany poza WP Fleet, dostępne są sprawdzanie i kopie. PHP WWW obsługuje stronę, PHP CLI działa w terminalu. WP-CLI służy do obsługi WordPressa przez SSH. Kreska oznacza brak danych lub wyłączoną opcję.'],
  ['Skan, Odśwież i Sprawdź aktualizacje','Skan co około godzinę odczytuje witryny i ich pamięć podręczną. Odśwież pobiera zapisany stan z VPS. Sprawdź aktualizacje zleca wybranej witrynie sprawdzenie źródeł WordPressa bez instalacji i bez Wordfence. Prywatne lub płatne dodatki mogą nie zgłaszać wydań.'],
- ['Wordfence, CVE i CVSS','Wordfence dostarcza indeks wydań z poprawkami. CVE identyfikuje podatność, CVSS ocenia jej dotkliwość. Automat porównuje dokładny identyfikator elementu i proponowaną wersję z indeksem, bez progu CVSS. Indeks jest przechowywany do ręcznego zastąpienia lub usunięcia. Stary indeks nie zna nowszych poprawek.'],
+ ['Wordfence, CVE i CVSS','Wordfence dostarcza indeks wydań z poprawkami. CVE identyfikuje podatność, CVSS ocenia jej dotkliwość. Automat porównuje dokładny identyfikator elementu i proponowaną wersję z indeksem, bez progu CVSS. Indeks jest przechowywany do udanego pobrania kolejnej wersji lub usunięcia. Stary indeks nie zna nowszych poprawek.'],
  ['Harmonogram i ręczna aktualizacja','Szkic przechowuje formularz lokalnie. Zapis planu zmienia harmonogram na VPS. Przy aktywnej sesji automat sprawdza poprawki co godzinę i wykonuje dodatkowy przegląd co 4 godziny. Ręczna aktualizacja obejmuje też zwykłe wydania o każdej porze. Rdzeń pozostaje w tej samej gałęzi wersji. Przed zmianami wymagane są test strony i pełna kopia. Po aktualizacji sprawdzane są wersje i strona. Brak automatycznego cofania zmian.'],
  ['Rozpakowanie kopii','W zakładce Kopie wybierz Jak rozpakować? Domyślna instrukcja dotyczy Ubuntu. Możesz też wyświetlić listę plików lub odszyfrować archiwum do pobrania przez SFTP na Windows. Suma SHA-256 pomaga wykryć uszkodzenia pobranego pliku.'],
  ['Kopie i profil operatora','Archiwum tar.gz.age zawiera pliki i bazę witryny. Plik .wpfleet w operator-backups to zaszyfrowana kopia dostępu operatora i wygenerowanego klucza age. Zachowaj ją poza komputerem. Zablokowanie bazy lub restart VPS wstrzymuje zadania do ponownego odblokowania.'],
@@ -991,6 +1159,11 @@ function addTip(input,title,text){
   button.addEventListener('keydown',e=>{if(e.key==='Escape'){close();input.focus();}});
 }
 const historyGuides={
+ autoFeed:['Harmonogram Wordfence','Zaznacz i zapisz, aby VPS odświeżał indeks także po zamknięciu panelu. Odznacz i zapisz, aby wrócić do ręcznego pobierania. Bieżące pobranie może się dokończyć.'],
+ feedMinutes:['Odstęp w minutach','Podaj liczbę całkowitą. 60 oznacza godzinę, 1440 dobę. Po błędzie 429 przerwa trwa przynajmniej godzinę i rośnie po kolejnych odmowach. Ręczne pobranie przesuwa kolejny termin.'],
+ editClient:['Klient serwera','Etykieta grupująca witryny. Zmieniasz przypisanie wyłącznie tego konta SSH.'],
+ editArgv:['Polecenie WP-CLI','Wpisz wp lub pełną ścieżkę, np. /usr/bin/php /usr/local/bin/wp. Bez dodatkowych parametrów.'],
+ editMetadata:['Zgoda na WP-CLI','Po włączeniu zezwalasz na odczyt danych z WordPressów we wszystkich katalogach. Bez zgody skan wykrywa pliki, a zadania witryn są wstrzymane.'],
  extraRoot:['Dodatkowy katalog','Wklej jedną bezwzględną ścieżkę z pwd -P. Skan obejmie wszystkie zapisane katalogi serwera, maksymalnie 12.'],
  selectAll:['Zaznacz wszystkie','Zaznacza lub odznacza wszystkie widoczne komponenty, także tłumaczenia. Dodatkowe identyfikatory wpisane ręcznie pozostają bez zmian.'],
  histFrom:['Od dnia','Pokaż zdarzenia od północy wybranego dnia według lokalnego czasu. Puste pole znosi dolną granicę.'],
@@ -1001,7 +1174,7 @@ const historyGuides={
  histStep:['Etap','Wybierz np. Koniec, aby zobaczyć wyniki zakończonych zadań. Połącz z rodzajem i kliknij Zastosuj filtry.']
 };
 for(const input of document.querySelectorAll('input,select,textarea'))addTip(input,...(guides[input.name]||historyGuides[input.name||input.id]));
-for(const [heading,items] of [['Jak działa WP Fleet',glossary],['Logowanie i Wordfence',Object.values(guides).slice(0,2)],['Dodawanie serwera',Object.values(guides).slice(2,11)],['Kopie i aktualizacje',Object.values(guides).slice(11)],['Serwery, plany i historia',Object.values(historyGuides)]]){
+for(const [heading,items] of [['Jak działa WP Fleet',glossary],['Logowanie i Wordfence',Object.values(guides).slice(0,2)],['Dodawanie serwera',Object.values(guides).slice(2,11)],['Kopie i aktualizacje',Object.values(guides).slice(11)],['Harmonogram, serwery, plany i historia',Object.values(historyGuides)]]){
  const h=document.createElement('h2');
  h.textContent=heading;
  $('guide').append(h);

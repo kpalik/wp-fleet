@@ -103,7 +103,7 @@ exec "$LAB_DOCKER" "$@"
         sp.run(["ssh-keygen","-q","-t","ed25519","-N","","-f",str(private)],check=True)
         result=call("POST","keys?mode=import&scope=default",pilot.read_identity(private))
         assert (base/"testkey.pub").read_text().startswith(result["public_key"])
-        call("POST","lock")
+        updater.lock_idle(call)
         assert call("GET","session")["locked"]
         if os.getenv("TEST_UPGRADE"):
             origin=base/"upstream"

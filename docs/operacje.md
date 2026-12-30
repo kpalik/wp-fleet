@@ -1,5 +1,9 @@
 # Wymagania i kryteria odbioru
 
+Po skanie częściowym serwer 019 ma dopuszczać ręczne i automatyczne zadania wyłącznie dla witryn z potwierdzonymi metadanymi z ostatniego skanu. Odmowa podaje powód. Aktualizacja VPS ma zapisywać szkice, sprawdzać bezczynność i blokować bazę po jednej decyzji operatora.
+
+Wersja 019 wymaga zastępowania listy katalogów bez zmiany konta SSH, możliwości zapisania niepełnej edycji lokalnie, ochrony przed równoczesnymi zmianami i ponownego skanu po zapisie. Harmonogram Wordfence ma być opcjonalny, wspólny dla wszystkich witryn, konfigurowalny w minutach i domyślnie wyłączony. Po błędzie zachowuje działający indeks. Pobieranie ręczne i okresowe mają wspólną blokadę po 429.
+
 Wersja 018 wymaga kopiowania komendy SSH, natychmiastowego zapisu szkicu z identyfikatorem klucza i możliwością potwierdzenia wykonania, szczegółów serwera, skanowania na żądanie także w stanie pending oraz dopisywania katalogów. Błędy skanowania mają być czytelne w historii i przy serwerze. Wybór komponentów wymaga zbiorczego zaznaczania i odznaczania.
 
 Wersja 017 wymaga tabeli komponentów i automatycznego sprawdzenia wersji po aktualizacji ręcznej i zaplanowanej. Lista witryn i kropka w menu wskazują najpilniejszą dostępną aktualizację. Brak danych nie może dawać zielonego statusu. Historia ma pokazywać do 30 zdarzeń na stronie i obsługiwać łączne filtrowanie dat, serwera, witryny, rodzaju oraz etapu.

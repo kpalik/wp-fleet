@@ -116,6 +116,7 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 		id, e := a.store.Manual(m)
 		if errors.Is(e, db.ErrPolicy) {
 			w.WriteHeader(409)
+			json.NewEncoder(w).Encode(map[string]string{"reason": a.store.ManualConflict(m)})
 			return
 		}
 		if e != nil {
@@ -130,24 +131,34 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 	case "/v1/execution":
 		id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 		raw, err = a.store.Execution(id)
-	case "/v1/wordfence/sync":
-		if a.feedCancel != nil {
+	case "/v1/wordfence/schedule":
+		var req struct {
+			Minutes *int `json:"minutes"`
+		}
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256))
+		d.DisallowUnknownFields()
+		if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || req.Minutes == nil || *req.Minutes < 0 || *req.Minutes > 525600 {
+			w.WriteHeader(400)
+			return
+		}
+		err = a.store.ScheduleFeed(*req.Minutes)
+		if errors.Is(err, db.ErrPolicy) {
 			w.WriteHeader(409)
 			return
 		}
-		key, e := a.store.FeedKey()
+		if err == nil {
+			w.WriteHeader(204)
+			return
+		}
+	case "/v1/wordfence/sync":
+		started, e := a.beginFeed(time.Now().Unix(), false)
 		if e != nil {
 			w.WriteHeader(500)
-			return
-		}
-		if len(key) == 0 {
+		} else if !started {
 			w.WriteHeader(409)
-			return
+		} else {
+			w.WriteHeader(202)
 		}
-		ctx, cancel := context.WithCancel(a.session)
-		a.feedCancel = cancel
-		go a.syncFeed(ctx, a.store, a.feedVersion, key, a.feedTransport)
-		w.WriteHeader(202)
 		return
 	case "/v1/wordfence":
 		if r.Method == "GET" {
@@ -157,7 +168,7 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(500)
 				return
 			}
-			status["manual_only"] = true
+			status["manual_only"] = status["interval_minutes"] == float64(0)
 			status["running"] = a.feedCancel != nil
 			status["index_at"] = a.feedAt
 			status["index_count"] = len(a.releases)
@@ -204,7 +215,35 @@ func (a *api) cancelFeed() {
 	}
 }
 
-// Called only by the explicit authenticated POST. No timer or retry.
+func (a *api) feedLoop() {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for range ticker.C {
+		a.feedOnce(time.Now().Unix())
+	}
+}
+func (a *api) feedOnce(now int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.store != nil && time.Now().Before(a.expires) {
+		_, _ = a.beginFeed(now, true)
+	}
+}
+
+// The timer and manual button share the session lock, quota and running request.
+func (a *api) beginFeed(now int64, auto bool) (bool, error) {
+	if a.feedCancel != nil {
+		return false, nil
+	}
+	key, err := a.store.BeginFeed(now, auto)
+	if err != nil || len(key) == 0 {
+		return false, err
+	}
+	ctx, cancel := context.WithCancel(a.session)
+	a.feedCancel = cancel
+	go a.syncFeed(ctx, a.store, a.feedVersion, key, a.feedTransport)
+	return true, nil
+}
 func (a *api) syncFeed(ctx context.Context, s *db.Store, rev int, key []byte, transport http.RoundTripper) {
 	defer clear(key)
 	fixes, err := maintenance.Fetch(ctx, key, transport)
@@ -215,12 +254,17 @@ func (a *api) syncFeed(ctx context.Context, s *db.Store, rev int, key []byte, tr
 	}
 	a.cancelFeed()
 	if err != nil {
-		_ = s.FeedResult(err.Error(), 0)
+		var retry int64
+		var limit *maintenance.RateLimit
+		if errors.As(err, &limit) {
+			retry = limit.RetryAt
+		}
+		_ = s.FeedFailure(err.Error(), retry)
 		return
 	}
 	at := time.Now().Unix()
 	if s.SaveIndex(fixes, at) != nil {
-		_ = s.FeedResult("storage", 0)
+		_ = s.FeedFailure("storage", 0)
 		return
 	}
 	a.releases = fixes

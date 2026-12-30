@@ -5,7 +5,7 @@ cd /d "%~dp0" || exit /b 1
 if not exist operator-backups mkdir operator-backups
 if /I "%~1"=="lokalnie" goto bundled
 set "FLEET_COMPOSE=docker compose -f compose.client.yaml -f compose.windows.yaml"
-docker image inspect wp-fleet-client-local:bootstrap-018 >nul 2>nul
+docker image inspect wp-fleet-client-local:bootstrap-019 >nul 2>nul
 if not errorlevel 1 goto check
 %FLEET_COMPOSE% build panel
 if errorlevel 1 goto failed

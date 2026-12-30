@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -21,6 +22,20 @@ type Releases map[string]Fix
 var Version = regexp.MustCompile("^[0-9]+([.][0-9]+){1,4}$")
 var Component = regexp.MustCompile("^(plugin|theme):[a-z0-9][a-z0-9_-]{0,99}$")
 
+type RateLimit struct{ RetryAt int64 }
+
+func (*RateLimit) Error() string { return "http_429" }
+
+func retryTime(value string, now time.Time) int64 {
+	if seconds, err := strconv.ParseInt(value, 10, 32); err == nil && seconds >= 0 {
+		return now.Unix() + seconds
+	}
+	if until, err := http.ParseTime(value); err == nil {
+		return until.Unix()
+	}
+	return 0
+}
+
 func Fetch(ctx context.Context, key []byte, transport http.RoundTripper) (Releases, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://www.wordfence.com/api/intelligence/v3/vulnerabilities/production", nil)
 	if err != nil {
@@ -33,6 +48,9 @@ func Fetch(ctx context.Context, key []byte, transport http.RoundTripper) (Releas
 		return nil, errors.New("network")
 	}
 	defer r.Body.Close()
+	if r.StatusCode == 429 {
+		return nil, &RateLimit{RetryAt: retryTime(r.Header.Get("Retry-After"), time.Now())}
+	}
 	if r.StatusCode != 200 {
 		return nil, fmt.Errorf("http_%d", r.StatusCode)
 	}

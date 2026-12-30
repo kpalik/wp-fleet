@@ -10,11 +10,11 @@ run("PRAGMA foreign_keys=ON")
 assert run("PRAGMA foreign_keys").fetchone() == (1,)
 
 
-def migrate():
+def migrate(limit=999):
     for path in sorted((root / "migrations").glob("*.sql")):
         version = int(path.name.split("_")[0])
         current = run("PRAGMA user_version").fetchone()[0]
-        if version <= current:
+        if version <= current or version > limit:
             continue
         assert version == current + 1
         db.executescript(path.read_text(encoding="utf-8"))
@@ -34,12 +34,21 @@ def report(name):
     return run(sql, {"since": 0, "until": 100}).fetchall()
 
 
-migrate()
+migrate(12)
 run("INSERT INTO clients VALUES(1,'Demo')")
 host = "INSERT INTO hosts(id,client_id,address,port,login,host_key,ssh_identity_ref,state) VALUES"
 rejected(host + "(1,1,'demo.invalid',22,'wp','test','ref','verified')")
 run("INSERT INTO ssh_identities VALUES('ref',x'01','fake',1)")
 run(host + "(1,1,'demo.invalid',22,'wp','test','ref','verified')")
+run("""INSERT INTO host_monitor(host_id,argv,read_metadata,next_check) VALUES(1,'["wp"]',1,456)""")
+run("INSERT INTO scan_roots VALUES(1,'/keep')")
+run("INSERT INTO wordfence(id,token,result,checked_at) VALUES(1,x'01','http_429',123)")
+run("INSERT INTO wordfence_index VALUES(1,111,1,x'02')")
+migrate()
+assert run("SELECT config_version,read_metadata,next_check FROM host_monitor").fetchone()==(1,1,456)
+assert run("SELECT path FROM scan_roots").fetchone()==('/keep',)
+assert run("SELECT token,interval_minutes,retry_at,next_check FROM wordfence").fetchone()==(b'\x01',0,3723,0)
+assert run("SELECT data FROM wordfence_index").fetchone()==(b'\x02',)
 run(host + "(2,1,'other.invalid',22,'wp','test','ref','verified')")
 run("UPDATE hosts SET state='pending',use_default=1,ssh_identity_ref='' WHERE id=2")
 rejected("UPDATE hosts SET state='verified' WHERE id=2")

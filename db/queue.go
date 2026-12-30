@@ -46,8 +46,7 @@ func (s *Store) Enable(id, version int64, b, u bool, profile string, hours int, 
 }
 
 func (s *Store) Recover() error {
-	return s.exec(`UPDATE jobs SET status=CASE action WHEN 'inventory' THEN 'cancelled' ELSE 'unknown' END,finished_at=unixepoch(),lease_until=NULL WHERE status='running' AND policy_version IS NOT NULL;
- UPDATE wordfence SET next_check=0 WHERE result='ok'`)
+	return s.exec(`UPDATE jobs SET status=CASE action WHEN 'inventory' THEN 'cancelled' ELSE 'unknown' END,finished_at=unixepoch(),lease_until=NULL WHERE status='running' AND policy_version IS NOT NULL`)
 }
 func (s *Store) Enqueue() error {
 	return s.transaction(func() error {
@@ -57,15 +56,15 @@ func (s *Store) Enqueue() error {
  UPDATE jobs SET status='cancelled',finished_at=unixepoch() WHERE actor='operator' AND status='queued' AND due_at<unixepoch()-900 AND id IN (SELECT job_id FROM manual_runs);
  INSERT OR IGNORE INTO jobs(request_id,host_id,site_id,action,actor,due_at,policy_version)
  SELECT 'plan-'||d.site_id||'-'||d.action||'-'||d.next_due||'-'||d.policy_version,d.host_id,d.site_id,d.action,'scheduler',d.next_due,d.policy_version
- FROM due_automation d JOIN execution e ON e.site_id=d.site_id
+ FROM due_automation d JOIN site_check c ON c.site_id=d.site_id AND c.reason='ready' JOIN execution e ON e.site_id=d.site_id
  WHERE NOT EXISTS(SELECT 1 FROM jobs WHERE site_id=d.site_id AND action=d.action AND status IN ('queued','running','unknown'))
  ORDER BY d.action;
- UPDATE schedules SET next_due=unixepoch()+interval_hours*3600 WHERE id IN (SELECT schedule_id FROM due_automation) AND interval_hours IS NOT NULL;
+ UPDATE schedules SET next_due=unixepoch()+interval_hours*3600 WHERE id IN (SELECT schedule_id FROM due_automation d JOIN site_check c ON c.site_id=d.site_id AND c.reason='ready') AND interval_hours IS NOT NULL;
  INSERT OR IGNORE INTO jobs(request_id,host_id,site_id,action,actor,due_at,policy_version)
  SELECT 'security-'||e.site_id||'-'||unixepoch()/3600||'-'||e.policy_version,e.host_id,e.site_id,'update','scheduler',unixepoch(),e.policy_version
- FROM eligible_actions e JOIN execution x ON x.site_id=e.site_id
+ FROM eligible_actions e JOIN site_check c ON c.site_id=e.site_id AND c.reason='ready' JOIN execution x ON x.site_id=e.site_id
  WHERE e.maintenance=1 AND x.security_due<=unixepoch() AND NOT EXISTS(SELECT 1 FROM jobs WHERE site_id=e.site_id AND action='update' AND status IN ('queued','running','unknown'));
- UPDATE execution SET security_due=unixepoch()+3600 WHERE security_due<=unixepoch() AND site_id IN (SELECT site_id FROM eligible_actions WHERE maintenance=1);
+ UPDATE execution SET security_due=unixepoch()+3600 WHERE security_due<=unixepoch() AND site_id IN (SELECT e.site_id FROM eligible_actions e JOIN site_check c ON c.site_id=e.site_id AND c.reason='ready' WHERE maintenance=1);
  `)
 	})
 }
@@ -87,7 +86,7 @@ func (s *Store) Claim() (Work, []byte, error) {
  'recipient',x.recipient,'health',x.health_url,'marker',x.marker,'approved',json(x.approved),'night',json(CASE x.night WHEN 1 THEN 'true' ELSE 'false' END))
  FROM jobs j JOIN sites s ON j.site_id=s.id JOIN hosts h ON s.host_id=h.id JOIN run_settings x ON x.job_id=j.id
  JOIN eligible_actions e ON e.site_id=s.id AND e.policy_version=j.policy_version
- JOIN host_monitor m ON m.host_id=j.host_id AND m.result='ok' AND m.read_metadata=1 AND m.checked_at>=unixepoch()-7200
+ JOIN site_check c ON c.site_id=s.id AND c.reason='ready'
  WHERE j.status='queued' AND j.due_at<=unixepoch() AND j.actor IN ('scheduler','operator') AND (j.actor='scheduler' OR j.due_at>=unixepoch()-900)
  AND NOT EXISTS(SELECT 1 FROM jobs j2 WHERE j2.host_id=j.host_id AND j2.status IN ('running','unknown'))
  ORDER BY j.actor='operator' DESC,j.due_at,j.id LIMIT 1`)

@@ -73,6 +73,24 @@ func (a *api) monitors(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/hosts":
 		raw, err = a.store.Hosts(a.scanning)
+	case "PUT /v1/hosts":
+		var edit db.MonitorEdit
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 65536))
+		d.DisallowUnknownFields()
+		if d.Decode(&edit) != nil || d.Decode(new(any)) != io.EOF || !edit.Valid() {
+			w.WriteHeader(400)
+			return
+		}
+		if a.scanning == edit.ID {
+			w.WriteHeader(409)
+			return
+		}
+		err = a.store.EditMonitor(edit)
+		if err == nil {
+			w.WriteHeader(202)
+			json.NewEncoder(w).Encode(map[string]int64{"id": edit.ID, "config_version": edit.Version + 1})
+			return
+		}
 	case "POST /v1/scan":
 		var req struct {
 			ID   int64  `json:"id"`
@@ -265,7 +283,6 @@ func scanRoots(run inventory.Run, m db.Monitor) ([]inventory.Site, string, []db.
 			}
 			note(root, reason)
 			status = "partial"
-			continue
 		}
 		for _, s := range sites {
 			if seen[s.Path] {

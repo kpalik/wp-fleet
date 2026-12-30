@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"path"
 	"strings"
 	"wp-fleet/internal/catalog"
@@ -70,8 +71,13 @@ func Find(run Run, root string) ([]Site, error) {
 		return nil, errors.New("invalid root")
 	}
 	result, err := run("cd " + quote(root) + " || exit 41; test \"$(pwd -P)\" = " + quote(root) + " || exit 42; find . -maxdepth 9 \\( -name wp-content -o -name vendor -o -name node_modules -o -name .git -o -name uploads \\) -prune -o -type f \\( -name wp-load.php -o -name wp-config.php -o -name version.php -o -name index.php -o -name application.php -o -name composer.json \\) -print0")
+	// A denied sibling can make find exit 1 despite returning complete site entries.
+	// Do not accept truncated responses, failed SSH or inaccessible roots.
 	if err != nil {
-		return nil, err
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 || len(result) == 0 || len(result) >= 2<<20 || result[len(result)-1] != 0 {
+			return nil, err
+		}
 	}
 	files := map[string]bool{}
 	var cores []string
@@ -110,7 +116,19 @@ func Find(run Run, root string) ([]Site, error) {
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, err
+}
+
+func ValidLauncher(argv []string) bool {
+	if len(argv) < 1 || len(argv) > 2 {
+		return false
+	}
+	for _, arg := range argv {
+		if !ValidRoot(arg) && arg != "wp" && arg != "php" && arg != "php83" {
+			return false
+		}
+	}
+	return true
 }
 
 // Read uses the trusted operator's explicitly approved launcher for this account.
@@ -118,10 +136,8 @@ func Read(run Run, site *Site, argv []string) error {
 	if !ValidRoot(site.Path) || (site.Layout != "classic" && site.Layout != "bedrock") || len(argv) < 1 || len(argv) > 2 {
 		return errors.New("profile required")
 	}
-	for _, arg := range argv {
-		if !ValidRoot(arg) && arg != "wp" && arg != "php" && arg != "php83" {
-			return errors.New("bad launcher")
-		}
+	if !ValidLauncher(argv) {
+		return errors.New("bad launcher")
 	}
 	wp := argv[len(argv)-1]
 	php := "php"

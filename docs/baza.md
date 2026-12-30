@@ -1,10 +1,16 @@
 # Baza operacyjna
 
+[015](../db/migrations/015_site_scan.sql) wiąże site_details.scan_event z raportem skanu. Widok site_check wyznacza gotowość poszczególnych witryn. Migracja odtwarza powiązanie tylko dla aktywnych witryn z pełnym raportem ok.
+
+[014](../db/migrations/014_feed_schedule.sql) dodaje do wordfence odstęp w minutach (0 wyłącza automat), termin końca blokady retry_at, licznik kolejnych odpowiedzi 429 i źródło próby. next_check określa kolejne pobranie. Migracja zachowuje token i indeks.
+
+[013](../db/migrations/013_monitor_revision.sql) dodaje host_monitor.config_version. Zapis zastępujący konfigurację i dopisanie nowego katalogu podnoszą numer wersji.
+
 [012](../db/migrations/012_scan.sql) w wersji 018 dodaje scan_reports. Jeden zakończony skan ma raport powiązany z jego zdarzeniem. Pole issues zawiera tablicę obiektów path i reason. Pusta lista oznacza brak szczegółowych problemów. Starsze wpisy nie mają raportu. Indeks po host_id i event_id służy do odczytu ostatniego wyniku. Wartość 0 w host_monitor.next_check oznacza ręczne zlecenie oczekujące na wykonanie.
 
 [011](../db/migrations/011_index.sql) w wersji 015 dodaje pojedynczy rekord wordfence_index. BLOB zawiera indeks par komponent–wersja z metadanymi CVE i CVSS w JSON. Nowy indeks i status sukcesu zapisywane są w jednej transakcji. Data i licznik indeksu są niezależne od ostatniej próby. Zmiana klucza zachowuje indeks, usunięcie czyści obie tabele. Wyzwalacz dopuszcza ręczne zadanie inventory z wersją polityki.
 
-Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już pobieraniem. Klucz prywatny age znajduje się w zaszyfrowanym profilu operatora poza SQLCipher.
+Wydanie 014 zachowuje schemat 010. W wydaniach 014–018 pole wordfence.next_check nie steruje pobieraniem. Klucz prywatny age znajduje się w zaszyfrowanym profilu operatora poza SQLCipher.
 
 [010](../db/migrations/010_manual.sql) dodaje manual_runs (jednorazowy profil i ustawienia JSON przypisane do jobs), widok run_settings i reguły rozpoczęcia oraz rejestracji zmiany. Wspólny mechanizm kontroluje wersję polityki i pełną kopię. Historia korzysta z istniejących events, jobs, backups i changes. Nazwy hosta i ścieżki są odczytywane z bieżącej inwentaryzacji.
 
@@ -18,6 +24,7 @@ Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już po
 
 ```mermaid
 erDiagram
+  scan_reports o|--o{ site_details : potwierdza
   events ||--o| scan_reports : diagnostyka
   hosts ||--o{ scan_reports : wyniki
   scan_reports {
@@ -32,7 +39,16 @@ erDiagram
     INTEGER releases
     BLOB data
   }
+  host_monitor {
+    INTEGER host_id PK,FK
+    INTEGER config_version
+    INTEGER next_check
+  }
   wordfence {
+    INTEGER interval_minutes
+    INTEGER retry_at
+    INTEGER strikes
+    TEXT source
     BLOB token
     INTEGER next_check
     TEXT result

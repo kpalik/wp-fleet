@@ -79,7 +79,8 @@ func TestQueueWordPress(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.RecordScan(id, sites, "ok"); e != nil {
+	// Another directory on this account failed. The verified site must still run.
+	if e = s.FinishScan(db.Monitor{ID: id}, sites, "partial", []db.ScanIssue{{Path: "/other", Reason: "cd"}}); e != nil {
 		t.Fatal(e)
 	}
 	a.releases, a.feedAt, e = s.LoadIndex()

@@ -55,3 +55,13 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 #keyStep svg{vertical-align:middle}#keyStep footer,#bulk .fieldWrap{margin:0}
 #bulk{font-weight:650}#selectedCount{color:#09695e;margin-left:12px}
 #bulk input,#choices input{accent-color:#09695e;width:16px;height:16px;vertical-align:middle}
+#configAccount{max-width:680px}#editServer h1{margin-top:16px}
+#directoryRows>div{display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px 12px;padding:14px;background:#f2f7fa;border-radius:10px;margin-bottom:12px}
+#directoryRows .fieldWrap{min-width:0;margin:0}#directoryRows .question{top:0}
+#directoryRows label{padding:0}#directoryRows p{grid-column:1/-1;color:#894214;margin:0;font-size:14px}
+#directoryRows .removeDirectory{margin:0}#config footer{justify-content:flex-start}
+#feedSchedule{margin-top:24px;padding:20px;background:#f2f7fa;border-radius:12px}
+#feedSchedule h2{margin-top:0}#feedSchedule input[type=number]{max-width:180px}
+#feedMode{font-weight:600;color:#07584e}#scheduleNote{display:block;margin-top:8px}
+#siteBlock:not(:empty){padding:12px 16px;border-radius:8px;background:#fff2da;color:#764208}
+#siteHost{margin-bottom:14px}

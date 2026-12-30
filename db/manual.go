@@ -16,6 +16,18 @@ type ManualRequest struct {
 	Execution
 }
 
+func (s *Store) ManualConflict(m ManualRequest) string {
+	reason, e := s.scalar(fmt.Sprintf(`SELECT CASE
+ WHEN c.reason<>'ready' THEN c.reason
+ WHEN s.policy_version<>%d THEN 'version'
+ WHEN EXISTS(SELECT 1 FROM jobs WHERE site_id=s.id AND action=%s AND status IN ('queued','running')) THEN 'duplicate'
+ ELSE 'profile' END FROM sites s JOIN site_check c ON c.site_id=s.id WHERE s.id=%d`, m.Version, lit(m.Action), m.Site))
+	if e != nil || reason == "" {
+		return "missing"
+	}
+	return reason
+}
+
 func (s *Store) Manual(m ManualRequest) (int64, error) {
 	var id int64
 	if m.Site <= 0 || m.Version <= 0 || m.Request == "" || (m.Action != "update" && m.Action != "backup" && m.Action != "inventory") {
@@ -50,8 +62,8 @@ func (s *Store) Manual(m ManualRequest) (int64, error) {
 		}
 		raw, e := s.scalar(fmt.Sprintf(`INSERT INTO jobs(request_id,host_id,site_id,action,actor,due_at,policy_version)
  SELECT %s,a.host_id,a.site_id,%s,'operator',unixepoch(),a.policy_version
- FROM eligible_actions a JOIN host_monitor h ON h.host_id=a.host_id
- WHERE a.site_id=%d AND a.policy_version=%d AND h.read_metadata=1 AND h.result='ok' AND h.checked_at>=unixepoch()-7200
+ FROM eligible_actions a JOIN site_check c ON c.site_id=a.site_id
+ WHERE a.site_id=%d AND a.policy_version=%d AND c.reason='ready'
  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.host_id=a.host_id AND
  (j.status='unknown' OR (j.site_id=a.site_id AND j.action=%s AND j.status IN ('queued','running'))))
  RETURNING id`, request, lit(m.Action), m.Site, m.Version, lit(m.Action)))

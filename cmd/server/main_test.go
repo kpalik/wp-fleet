@@ -31,7 +31,7 @@ func (f *limitedFeed) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, req.Context().Err()
 	case <-f.gate:
 	}
-	return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(""))}, nil
+	return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": []string{"8000"}}, Body: io.NopCloser(strings.NewReader(""))}, nil
 }
 
 func TestSession(t *testing.T) {
@@ -76,6 +76,13 @@ func TestSession(t *testing.T) {
 	call("POST", "unlock", challenge(), key[:31], 400)
 	call("POST", "unlock", challenge(), key, 204)
 	call("GET", "summary", "", nil, 200)
+	a.operations.Lock()
+	call("POST", "lock-idle", "", nil, 409)
+	a.operations.Unlock()
+	call("GET", "summary", "", nil, 200)
+	call("POST", "lock-idle", "", nil, 204)
+	call("GET", "summary", "", nil, 423)
+	call("POST", "unlock", challenge(), key, 204)
 	if err := a.store.SetFeed([]byte("synthetic-only")); err != nil {
 		t.Fatal(err)
 	}
@@ -96,8 +103,14 @@ func TestSession(t *testing.T) {
 	if f.calls.Load() != 0 || a.feedCancel != nil {
 		t.Fatal("automatic fetch")
 	}
+	call("PUT", "wordfence/schedule", "", []byte(`{"minutes":60}`), 204)
+	a.feedOnce(time.Now().Unix() + 3500)
+	if a.feedCancel != nil {
+		t.Fatal("early fetch")
+	}
 	call("POST", "wordfence/sync", "", nil, 202)
 	call("POST", "wordfence/sync", "", nil, 409)
+	call("POST", "lock-idle", "", nil, 409)
 	close(f.gate)
 	for range 200 {
 		if strings.Contains(call("GET", "wordfence", "", nil, 200), "http_429") {
@@ -115,6 +128,43 @@ func TestSession(t *testing.T) {
 	call("POST", "unlock", challenge(), key, 204)
 	if len(a.releases) != 1 || f.calls.Load() != 1 {
 		t.Fatal("cache after restart")
+	}
+	var schedule struct {
+		Next  int64 `json:"next_check"`
+		Retry int64 `json:"retry_at"`
+	}
+	if json.Unmarshal([]byte(call("GET", "wordfence", "", nil, 200)), &schedule) != nil || schedule.Retry < time.Now().Unix()+7990 || schedule.Next != schedule.Retry {
+		t.Fatal("retry not persisted", schedule)
+	}
+	call("POST", "wordfence/sync", "", nil, 409)
+	call("PUT", "wordfence/schedule", "", []byte(`{"minutes":5}`), 204)
+	a.feedOnce(schedule.Retry - 1)
+	if a.feedCancel != nil || f.calls.Load() != 1 {
+		t.Fatal("early retry")
+	}
+	a.feedTransport = fixtureTransport{}
+	a.feedOnce(schedule.Retry + 1)
+	for range 200 {
+		if strings.Contains(call("GET", "wordfence", "", nil, 200), `"result":"ok"`) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(call("GET", "wordfence", "", nil, 200), `"retry_at":0`) || a.feedAt == 123456 {
+		t.Fatal("scheduled download")
+	}
+	var last struct {
+		Next int64 `json:"next_check"`
+	}
+	call("POST", "lock", "", nil, 204)
+	call("POST", "unlock", challenge(), key, 204)
+	if json.Unmarshal([]byte(call("GET", "wordfence", "", nil, 200)), &last) != nil || last.Next < time.Now().Unix()+290 {
+		t.Fatal("schedule lost after unlock", last)
+	}
+	call("PUT", "wordfence/schedule", "", []byte(`{"minutes":0}`), 204)
+	a.feedOnce(schedule.Retry + 9000)
+	if a.feedCancel != nil {
+		t.Fatal("disabled schedule")
 	}
 	call("DELETE", "wordfence", "", nil, 204)
 	if len(a.releases) != 0 {
@@ -156,5 +206,18 @@ func TestScanDiagnostics(t *testing.T) {
 	sites, status, issues := scanRoots(run, db.Monitor{Metadata: true, Roots: []string{"/missing", "/custom"}, Argv: []string{"wp"}})
 	if status != "partial" || len(sites) != 1 || len(issues) != 2 || issues[0].Reason != "cd" || issues[1].Reason != "wp_missing" || issues[1].Path != "/custom" {
 		t.Fatal(status, sites, issues)
+	}
+}
+
+func TestPartialDirectory(t *testing.T) {
+	listing := "./ok/wp-load.php\x00./ok/wp-config.php\x00./ok/wp-admin/index.php\x00./ok/wp-includes/version.php\x00"
+	for _, tc := range []struct {
+		data, code string
+		want       int
+	}{{listing, "1", 1}, {listing + "./broken", "1", 0}, {listing, "255", 0}} {
+		items, status, issues := scanRoots(func(string) ([]byte, error) { return []byte(tc.data), exec.Command("sh", "-c", "exit "+tc.code).Run() }, db.Monitor{Roots: []string{"/home/test"}})
+		if len(items) != tc.want || status != "partial" || len(issues) != 1 {
+			t.Fatal(items, status, issues)
+		}
 	}
 }

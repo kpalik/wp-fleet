@@ -30,7 +30,7 @@ func (s *Store) SetFeed(secret []byte) error {
 	if len(secret) == 0 {
 		return s.transaction(func() error { return s.exec("DELETE FROM wordfence; DELETE FROM wordfence_index") })
 	}
-	q := C.CString("INSERT OR REPLACE INTO wordfence(id,token) VALUES(1,?)")
+	q := C.CString("INSERT INTO wordfence(id,token) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET token=excluded.token,checked_at=NULL,result='pending',releases=0,interval_minutes=0,next_check=0 WHERE token<>excluded.token")
 	defer C.free(unsafe.Pointer(q))
 	var stmt *C.sqlite3_stmt
 	if C.sqlite3_prepare_v2(s.handle, q, -1, &stmt, nil) != C.SQLITE_OK {
@@ -42,8 +42,59 @@ func (s *Store) SetFeed(secret []byte) error {
 	}
 	return nil
 }
-func (s *Store) FeedResult(result string, count int) error {
-	return s.exec(fmt.Sprintf("UPDATE wordfence SET checked_at=unixepoch(),next_check=0,result=%s,releases=%d", lit(result), count))
+func (s *Store) ScheduleFeed(minutes int) error {
+	if minutes < 0 || minutes > 525600 {
+		return ErrPolicy
+	}
+	return s.transaction(func() error {
+		if s.expect("SELECT count(*) FROM wordfence", "1") != nil {
+			return ErrPolicy
+		}
+		return s.exec(fmt.Sprintf(`UPDATE wordfence SET interval_minutes=%d,next_check=CASE WHEN %d=0 THEN 0 ELSE max(retry_at,unixepoch()+%d*60) END;
+ INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'operator','feed_schedule','ok','minutes_%d')`, minutes, minutes, minutes, minutes))
+	})
+}
+
+// Reserve the next slot before starting HTTP so a restart cannot replay missed jobs.
+func (s *Store) BeginFeed(now int64, auto bool) ([]byte, error) {
+	actor, condition := "operator", ""
+	if auto {
+		actor = "scheduler"
+		condition = fmt.Sprintf(" AND interval_minutes>0 AND next_check<=%d", now)
+	}
+	ok, e := s.scalar(fmt.Sprintf("SELECT count(*) FROM wordfence WHERE retry_at<=%d", now) + condition)
+	if e != nil || ok != "1" {
+		return nil, e
+	}
+	key, e := s.FeedKey()
+	if e != nil || len(key) == 0 {
+		return nil, e
+	}
+	e = s.transaction(func() error {
+		return s.exec(fmt.Sprintf(`UPDATE wordfence SET source='%s',next_check=CASE WHEN interval_minutes>0 THEN %d+interval_minutes*60 ELSE 0 END;
+ INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'%s','wordfence','start','fetch')`, actor, now, actor))
+	})
+	if e != nil {
+		clear(key)
+		return nil, e
+	}
+	return key, nil
+}
+
+func (s *Store) FeedFailure(result string, retry int64) error {
+	return s.transaction(func() error { return s.feedResult(result, 0, retry) })
+}
+
+func (s *Store) feedResult(result string, count int, retry int64) error {
+	outcome := "failed"
+	if result == "ok" {
+		outcome = "ok"
+	}
+	return s.exec(fmt.Sprintf(`UPDATE wordfence SET checked_at=unixepoch(),result=%s,releases=%d,
+ retry_at=CASE WHEN %s='http_429' THEN max(%d,unixepoch()+min(86400,3600*(1<<min(5,strikes)))) ELSE 0 END,
+ strikes=CASE WHEN %s='http_429' THEN min(strikes+1,5) ELSE 0 END;
+ UPDATE wordfence SET next_check=CASE WHEN interval_minutes>0 THEN max(retry_at,unixepoch()+interval_minutes*60) ELSE 0 END;
+ INSERT INTO events(at,actor,step,outcome,code) SELECT unixepoch(),source,'wordfence','%s',result FROM wordfence`, lit(result), count, lit(result), retry, lit(result), outcome))
 }
 func (s *Store) SaveIndex(fixes maintenance.Releases, at int64) error {
 	if len(fixes) == 0 {
@@ -64,7 +115,7 @@ func (s *Store) SaveIndex(fixes maintenance.Releases, at int64) error {
 		if C.bind_secret(stmt, unsafe.Pointer(&data[0]), C.int(len(data))) != C.SQLITE_OK || C.sqlite3_step(stmt) != C.SQLITE_DONE {
 			return ErrPolicy
 		}
-		return s.FeedResult("ok", len(fixes))
+		return s.feedResult("ok", len(fixes), 0)
 	})
 }
 func (s *Store) LoadIndex() (maintenance.Releases, int64, error) {
@@ -83,7 +134,7 @@ func (s *Store) LoadIndex() (maintenance.Releases, int64, error) {
 	return v.Fixes, v.At, nil
 }
 func (s *Store) FeedStatus() (string, error) {
-	return s.scalar("SELECT coalesce((SELECT json_object('result',result,'checked',checked_at,'count',releases) FROM wordfence),'{}')")
+	return s.scalar(`SELECT coalesce((SELECT json_object('result',result,'checked',checked_at,'count',releases,'interval_minutes',interval_minutes,'retry_at',retry_at,'next_check',next_check) FROM wordfence),'{"interval_minutes":0,"retry_at":0,"next_check":0}')`)
 }
 func (s *Store) blob(query string) ([]byte, error) {
 	q := C.CString(query)

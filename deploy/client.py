@@ -289,14 +289,20 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
                         return self.send(409,json.dumps({"error":"Nie potwierdzono kopii klucza age. Sprawdź profil i zapis do operator-backups. Ponów próbę z tym samym profilem."}).encode())
                 elif action=="suggest":
                     value=api("GET","hosting?hostname="+quote(body.decode(),safe=""))
+                elif action=="feed-schedule":
+                    value=api("PUT","wordfence/schedule",body)
                 elif action=="sync-feed":
                     value=api("POST","wordfence/sync",b"")
                 elif action=="manual":
                     value=api("POST","manual",body)
                 elif action=="unlock":
                     value=api("POST","unlock",unlock(),api("POST","challenge")["challenge"])
+                elif action=="lock-idle":
+                    value=updater.lock_idle(api)
                 elif action=="lock":
                     value=api("POST","lock")
+                elif action=="edit-host":
+                    value=api("PUT","hosts",body)
                 elif action=="scan":
                     value=api("POST","scan",body)
                 elif action=="generate":
@@ -311,7 +317,7 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
             except (updater.UpdateError,HostKeyError) as exc:
                 self.send(409,json.dumps({"error":str(exc)}).encode())
             except Exception as exc:
-                message=str(exc) if re.fullmatch(r"API HTTP [0-9]{3}",str(exc)) else "Sprawdź połączenie z VPS i ustawienia."
+                message=str(exc) if re.fullmatch(r"API HTTP [0-9]{3}|manual_[a-z_]{1,32}",str(exc)) else "Sprawdź połączenie z VPS i ustawienia."
                 self.send(502,json.dumps({"error":message}).encode())
     return Panel
 

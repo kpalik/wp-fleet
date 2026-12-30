@@ -3,8 +3,8 @@
 Funkcja klienta od wersji 012 dla działającego, sparowanego serwera zainstalowanego przez install.sh. Nie musisz wcześniej aktualizować instalatora na VPS. Rozpakuj nowego klienta i uruchom go w tym samym lokalnym silniku Docker. Zachowaj wolumen wp-fleet-operator i kopie profilu.
 
 1. Zaloguj się do panelu. Jeśli przeglądarka pokazuje starszy interfejs, odśwież kartę. W sekcji **Aktualizacja WP Fleet na VPS** kliknij **Sprawdź wersję**. Zobaczysz identyfikatory obrazu, katalogu Git i gałęzi main. Wcześniejsze obrazy nie miały etykiety wersji. Jednorazowe wdrożenie oznaczy obraz.
-2. Przed aktualizacją upewnij się, że nie trwają zadania. Użyj **Zablokuj**. Blokada wstrzymuje automatykę i może przerwać trwającą pracę. Nie odblokowuj bazy z innego urządzenia w trakcie aktualizacji.
-3. Kliknij ponownie **Sprawdź wersję**, następnie **Zaktualizuj serwer**. Potwierdź konkretny commit. Zostaw otwarte terminal i panel do zakończenia. Operacja trwa zwykle dłużej przy pierwszej budowie.
+2. Jeśli pojawiła się nowsza wersja, wybierz **Zablokuj i zaktualizuj**. Przy już zablokowanej bazie przycisk ma nazwę **Zaktualizuj serwer**. Potwierdź wybrany commit. Klient zapisze oczekujące szkice. Poczekaj na zakończenie trwających zadań, skanów i pobierania Wordfence. Przy zajętym serwerze ponów kliknięcie bez ponownego sprawdzania wersji.
+3. Klient sprawdzi stan operacji i zablokuje bazę. Od serwera 019 kontrola bezczynności i blokada następują w jednej operacji. Na starszym VPS między odczytem stanu i blokadą może w tym czasie rozpocząć się zadanie. Aktualizację najlepiej przeprowadzić poza okresem wykonywania kopii. Nie odblokowuj bazy z innego urządzenia w trakcie aktualizacji. Zostaw otwarte terminal i panel. Jeśli w międzyczasie zmieniła się gałąź main, klient przerwie wdrożenie i poprosi o sprawdzenie nowej wersji.
 4. Po potwierdzeniu wersji kliknij **Odblokuj**. Dopiero wtedy serwer otwiera SQLCipher i wykonuje ewentualne migracje. Sprawdź kolejkę i działanie monitoringu.
 
 ## Jak działa wdrożenie

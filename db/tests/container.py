@@ -100,10 +100,15 @@ with tempfile.TemporaryDirectory() as tmp:
         call("history-page?host=-1",400)
         call("wordfence",400,data=b"bad",method="PUT")
         call("wordfence",204,data=b"synthetic-only",method="PUT")
-        assert call("wordfence",200)==dict(index_at=0,index_count=0,manual_only=True,running=False,result="pending",checked=None,count=0)
+        assert call("wordfence",200)==dict(interval_minutes=0,next_check=0,retry_at=0,index_at=0,index_count=0,manual_only=True,running=False,result="pending",checked=None,count=0)
+        call("wordfence/schedule",400,data=b'{"minutes":-1}',method="PUT")
+        call("wordfence/schedule",204,data=b'{"minutes":60}',method="PUT")
+        cfg=call("wordfence",200)
+        assert cfg["interval_minutes"]==60 and cfg["next_check"]>=int(time.time())+3595 and not cfg["manual_only"]
+        call("wordfence/schedule",204,data=b'{"minutes":0}',method="PUT")
         call("wordfence",204,method="DELETE")
         call("wordfence/sync",409,data=b"")
-        assert call("wordfence",200)==dict(index_at=0,index_count=0,manual_only=True,running=False) and call("queue",200)==[]
+        assert call("wordfence",200)==dict(interval_minutes=0,next_check=0,retry_at=0,index_at=0,index_count=0,manual_only=True,running=False) and call("queue",200)==[]
         print("PASS Wordfence mTLS save, status, delete, queue")
         new=call("keys?mode=generate&scope=individual",200,data=b"")
         assert new["public_key"].startswith("ssh-ed25519 ") and "PRIVATE" not in str(new)
@@ -122,7 +127,16 @@ with tempfile.TemporaryDirectory() as tmp:
         call("scan",400,data=json.dumps(dict(id=hid,root="/home/../tmp")).encode())
         call("scan",202,data=json.dumps(dict(id=hid,root="/other/wp")).encode())
         assert sorted(call("hosts",200)[0]["roots"])==["/home/demo","/other/wp"]
-        print("PASS manual discovery and additional root")
+        edit=dict(id=hid,config_version=2,client="Demo",roots=["/other/wp"],argv=["wp"],read_metadata=True)
+        for k in ("login","address","host_key","identity","port"):
+            call("hosts",400,method="PUT",data=json.dumps({**edit,k:host[k]}).encode())
+        assert call("hosts",202,method="PUT",data=json.dumps(edit).encode())["config_version"]==3
+        call("hosts",409,method="PUT",data=json.dumps(edit).encode())
+        changed=call("hosts",200)[0]
+        assert changed["roots"]==edit["roots"] and changed["identity"]==host["identity"]
+        reason=call("manual",409,data=json.dumps(dict(site_id=999,version=1,request_id="a"*36,action="inventory")).encode())
+        assert reason=={"reason":"missing"}
+        print("PASS manual discovery, edit, protected fields, version conflict")
         call("storage", 503)
         marker = Path("backup/.wp-fleet-volume")
         marker.write_text("demo\n")

@@ -82,9 +82,9 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out := json.NewEncoder(w)
 	switch r.Method + " " + r.URL.Path {
-	case "GET /v1/history-page", "GET /v1/backups", "POST /v1/wordfence/sync", "GET /v1/history", "POST /v1/manual", "GET /v1/queue", "GET /v1/execution", "GET /v1/wordfence", "PUT /v1/wordfence", "DELETE /v1/wordfence":
+	case "GET /v1/history-page", "GET /v1/backups", "PUT /v1/wordfence/schedule", "POST /v1/wordfence/sync", "GET /v1/history", "POST /v1/manual", "GET /v1/queue", "GET /v1/execution", "GET /v1/wordfence", "PUT /v1/wordfence", "DELETE /v1/wordfence":
 		a.engineAPI(w, r)
-	case "POST /v1/scan", "GET /v1/hosts", "POST /v1/hosts", "GET /v1/details":
+	case "PUT /v1/hosts", "POST /v1/scan", "GET /v1/hosts", "POST /v1/hosts", "GET /v1/details":
 		a.monitors(w, r)
 	case "POST /v1/keys":
 		a.keys(w, r)
@@ -222,6 +222,15 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		})
 		w.WriteHeader(204)
+	case "POST /v1/lock-idle":
+		// Workers take operations before mu. Never wait here while holding mu.
+		if a.feedCancel != nil || !a.operations.TryLock() {
+			w.WriteHeader(409)
+			return
+		}
+		defer a.operations.Unlock()
+		a.lock()
+		w.WriteHeader(204)
 	case "POST /v1/lock":
 		a.lock()
 		w.WriteHeader(204)
@@ -299,6 +308,7 @@ func run() error {
 	srv := http.Server{Addr: ":8443", TLSConfig: cfg, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go handler.monitorLoop()
 	go handler.engineLoop()
+	go handler.feedLoop()
 	return srv.ListenAndServeTLS("/tls/server.crt", "/tls/server.key")
 }
 

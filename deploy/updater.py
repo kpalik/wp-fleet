@@ -31,6 +31,26 @@ ERRORS={
 }
 
 
+def lock_idle(api):
+    if api("GET","session")["locked"]:
+        return {}
+    if any(row["status"]=="running" for row in api("GET","queue")):
+        raise UpdateError("Trwa zadanie na VPS. Poczekaj na jego zakończenie i ponów aktualizację.")
+    if any(row.get("scanning") for row in api("GET","hosts")):
+        raise UpdateError("Trwa skan hostingu. Poczekaj na jego zakończenie i ponów aktualizację.")
+    if api("GET","wordfence").get("running"):
+        raise UpdateError("Trwa pobieranie Wordfence. Poczekaj na jego zakończenie.")
+    try:
+        return api("POST","lock-idle")
+    except RuntimeError as err:
+        if str(err)=="API HTTP 409":
+            raise UpdateError("VPS właśnie rozpoczął pracę. Ponów aktualizację po zakończeniu zadania.") from err
+        if str(err)!="API HTTP 404":
+            raise
+        # Older servers provide only the explicit lock after the checks above.
+        return api("POST","lock")
+
+
 def deploy(api,command,target=None):
     if target is not None and not re.fullmatch('[a-f0-9]{40}',target):
         raise UpdateError("Niepoprawna wersja.")

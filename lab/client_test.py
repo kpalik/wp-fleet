@@ -195,6 +195,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert b"private marker" not in (profile/"drafts.bin").read_bytes()
     restored=drafts.storage(profile,secret)
     assert restored("drafts",b"")[0]["values"]==data["values"]
+    data.update(kind="config",values=dict(server="42",version="3",title="demo",directories='["/old",""]',editClient="demo",editArgv="wp",editMetadata="on"))
+    restored("save-draft",json.dumps(data))
+    assert drafts.storage(profile,secret)("drafts",b"")[0]["values"]==data["values"]
     data["values"]["token"]="synthetic"
     try:save("save-draft",json.dumps(data))
     except ValueError:pass

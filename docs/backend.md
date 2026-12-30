@@ -7,6 +7,7 @@ Pilot 009 używa [instalatora](instalacja.md) i nie wymaga Compose. Poniższe r�
 | POST /v1/keys | mode=generate lub import, scope=individual lub default. Import przyjmuje surowe bajty odblokowanej tożsamości. Zwraca publiczny klucz, odcisk, identyfikator i komendę. |
 | GET /v1/hosting?hostname=... | Podpowiedź SSH i WP-CLI. |
 | GET /v1/profiles | Profile katalogów. |
+| PUT /v1/hosts | Pełna lista roots oraz id, config_version, client, argv, read_metadata. 202 po zapisie i zleceniu skanu. 409 przy konflikcie wersji lub blokadzie. Pola SSH niedozwolone. |
 | POST /v1/hosts | Rejestracja i zlecenie skanu. Pola client, address, login, port, host_key, identity, roots, argv, read_metadata. |
 | GET /v1/hosts | Konfiguracja, publiczny klucz hosta, identyfikator tożsamości SSH, stan, scanning, terminy i issues ostatniego zakończonego skanu. |
 | POST /v1/scan | JSON z id serwera i opcjonalnym root. Kod 202 potwierdza zlecenie. Kod 400 oznacza błędne dane, 409 m.in. skan w toku, blokadę konta, zadanie unknown lub przekroczenie 12 katalogów. |
@@ -48,7 +49,7 @@ Dla nowej VM z katalogu projektu wykonać `sbx create --name wp-fleet-dev --stat
 
 ## Automatyzacja 009
 
-Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/execution?id=1 ustawienia witryny. PUT /v1/automation zapisuje plan z kontrolą wersji. Przykład w cmd/server/flow_test.go. PUT /v1/wordfence przyjmuje surowe bajty tokenu (8–4096 drukowalnych znaków ASCII bez spacji), DELETE usuwa go, GET zwraca stan, czas, licznik oraz od 014 manual_only, running oraz od 015 index_at i index_count zamiast valid_until. Tylko POST /v1/wordfence/sync uruchamia pobranie (202). Brak klucza lub trwające pobieranie daje 409. GET sprawdza jedynie stan na VPS, w tym wynik http_429. Usunięcie lub zmiana tokenu oraz blokada bazy anulują pobieranie. [Zasady wykonania](automatyzacja.md).
+Po odblokowaniu przez mTLS GET /v1/queue zwraca 100 ostatnich zadań, GET /v1/execution?id=1 ustawienia witryny. PUT /v1/automation zapisuje plan z kontrolą wersji. Przykład w cmd/server/flow_test.go. PUT /v1/wordfence przyjmuje surowe bajty tokenu (8–4096 drukowalnych znaków ASCII bez spacji), DELETE usuwa go, GET zwraca stan, czas, licznik oraz od 014 manual_only, running oraz od 015 index_at i index_count zamiast valid_until. POST /v1/wordfence/sync zleca pobranie ręczne (202). Brak klucza, trwające pobieranie lub blokada po 429 daje 409. PUT /v1/wordfence/schedule przyjmuje {"minutes":60}, a 0 wyłącza automat. GET /v1/wordfence udostępnia interval_minutes, next_check i retry_at (czasy Unix). GET sprawdza jedynie stan na VPS, w tym wynik http_429. Usunięcie lub zmiana tokenu oraz blokada bazy anulują pobieranie. [Zasady wykonania](automatyzacja.md).
 
 ## Operacje jednorazowe i dziennik (013)
 
@@ -67,3 +68,5 @@ GET /v1/backups?before=0&site=0 zwraca folder magazynu na hoście z FLEET_BACKUP
 GET /v1/history-page zwraca rows (do 30 zdarzeń malejąco po id) i more (czy są starsze). Parametr before wyklucza podane id i nowsze. Opcjonalne filtry host i site to identyfikatory, kind to rodzaj zdarzenia, step to etap. Czas w sekundach Unix od from włącznie do until wyłącznie. Zero pomija filtr liczbowy. Serwer stosuje filtry przed podziałem na strony.
 
 GET /v1/sites uzupełnia runtime.components o cvss i cve na podstawie lokalnego indeksu dla proponowanej wersji. Pole runtime.refresh_failed sygnalizuje błąd ponownego odczytu. Schemat bazy pozostaje w wersji 011.
+
+W 019 GET /v1/sites zwraca readiness. Pole ready oznacza, że ostatni skan potwierdził witrynę. POST /v1/manual przy HTTP 409 zwraca reason, np. unconfirmed, stale, metadata_off, duplicate, version, unknown lub profile. POST /v1/lock-idle zwraca 204 po zamknięciu bazy i 409, gdy trwa skan, wykonanie zadania lub pobieranie Wordfence.

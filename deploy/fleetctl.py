@@ -92,6 +92,10 @@ def request(port,where,password):
             conn.request(method,"/v1/"+path,body=body,headers={"X-Challenge":token})
             resp=conn.getresponse()
             data=resp.read()
+            if path=="manual" and resp.status==409 and data:
+                reason=json.loads(data).get("reason","")
+                if re.fullmatch("[a-z_]{1,32}",reason):
+                    raise RuntimeError("manual_"+reason)
             if resp.status>=400:
                 raise RuntimeError(f"API HTTP {resp.status}")
             return json.loads(data) if data else {}

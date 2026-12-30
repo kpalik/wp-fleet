@@ -34,7 +34,7 @@ W szczegółach witryny tabela pokazuje najpierw aktualizacje krytyczne, potem p
 - Zielony oznacza brak zgłoszonych aktualizacji dla aktywnej witryny na zweryfikowanym serwerze. Wymaga skanu z ostatnich dwóch godzin oraz odczytów rdzenia, wtyczek i motywów z ostatniej doby.
 - Szary oznacza brak potwierdzenia aktualności. Przy starszych lub niepełnych danych z dostępnymi wydaniami pojawia się gwiazdka.
 
-Po próbie zmiany komponentów VPS przed zakończeniem zadania ponownie sprawdza aktualizacje przez WP-CLI. W razie błędu zachowuje wcześniejsze dane i oznacza nieudane odświeżenie. Widoczny panel pobiera stan z VPS co 30 sekund, w kolejce także co 4 sekundy. Indeks Wordfence nadal odświeża się tylko na żądanie operatora.
+Po próbie zmiany komponentów VPS przed zakończeniem zadania ponownie sprawdza aktualizacje przez WP-CLI. W razie błędu zachowuje wcześniejsze dane i oznacza nieudane odświeżenie. Widoczny panel pobiera stan z VPS co 30 sekund, w kolejce także co 4 sekundy. Indeks Wordfence odświeża się na żądanie lub według [harmonogramu](automatyzacja.md#harmonogram-wordfence).
 
 Wspólny dla VPS [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) dostarcza po ręcznym pobraniu komunikaty o poprawkach. Wymaga tokenu z konta Wordfence i spełnienia warunków licencji. Nie wysyłać nazw klientów ani adresów ich stron. Uwzględnić limit dostawcy, obsługę HTTP 429, datę pobrania i ponowienia. [Patchstack](https://docs.patchstack.com/api-solutions/threat-intelligence-api/overview/) może dodatkowo dostarczać status aktywnego wykorzystania i priorytet. Włączenie integracji pozostaje osobnym etapem. Nie pobrano prywatnego tokenu ani danych o klientach.
 
@@ -59,3 +59,15 @@ Wybierz **Serwery → Szczegóły → Skanuj teraz**. Przycisk działa także pr
 W polu **Dodatkowy katalog WordPressa** wklej wynik polecenia `pwd -P` z katalogu witryny. Dla Bedrock wskaż katalog projektu zawierający composer.json. Kliknij **Dodaj katalog i skanuj**. Zapisany katalog pozostaje w kolejnych skanach. Limit to 12 różnych katalogów na konto. Pracownik przeszukuje wszystkie i pomija powtórzenia tej samej instalacji. Odczyt metadanych korzysta z uprawnień WP-CLI nadanych dla konta. Dodawaj wyłącznie zaufane lokalizacje. Plan kopii i aktualizacji wybierasz oddzielnie.
 
 Wynik partial oznacza, że test SSH się udał, lecz skan nie był pełny. Otwórz **Historię** albo [szczegóły serwera](../preview/server.png). Sprawdź wskazany katalog, fizyczną ścieżkę, dostępność polecenia find, PHP i WP-CLI lub odczyt konkretnej opcji WordPressa. Pokazujemy do 12 problemów oraz informację o przekroczeniu limitu. Surowe komunikaty procesów mogą zawierać dane klientów, więc zapisujemy tylko ścieżki i ustalone kody diagnostyczne. Dla zdarzeń sprzed 018 wykonaj nowy skan. Częściowy skan nie oznacza pominiętych witryn jako zaginionych.
+
+## Edycja konta (019)
+
+Edycja pozwala zmienić przypisanie do klienta, polecenie PHP i WP-CLI, zgodę na odczyt danych oraz pełną listę od 1 do 12 katalogów. Usunięcie katalogu ze skanu nie usuwa żadnych plików. Jeżeli w zakresie został jego katalog nadrzędny, skan nadal może odwiedzać ten podkatalog. Adres, port, login i klucze SSH są stałe. Inne konto należy dodać oddzielnie. Ponowne dodanie istniejącego konta zwraca konflikt.
+
+Nie można zapisać ustawień w trakcie skanowania tego konta, podczas jego zadania running lub unknown, przy stanie blocked ani na podstawie starszej wersji konfiguracji. Sprawdź stan, wróć do szczegółów i porównaj szkic. Po zapisie zadania czekają na nowy odczyt metadanych danej witryny. Po pełnym skanie wcześniej aktywne witryny poza zakresem mają stan missing. Kopie, historia i plany pozostają w bazie. Po ponownym wykryciu tej samej ścieżki zapisany plan może wznowić pracę.
+
+## Co działa przy wyniku partial
+
+W 019 liczy się ostatni odczyt każdej witryny. Jeśli WP-CLI poprawnie odczytał stronę A, a przy B zabrakło dostępu, A nadal może mieć sprawdzane wersje, kopie i aktualizacje. Dotyczy to ręcznych zleceń i harmonogramu. Przy błędzie find z kodem 1 wykorzystujemy kompletne rekordy zwrócone przed błędem. Odrzucamy ucięte dane i błędy transportu.
+
+Odczyt musi pochodzić z ostatniego zakończonego skanu tego konta i mieć najwyżej dwie godziny. Po przejściu z 018 wykonaj **Skanuj teraz** dla serwerów z partial, ponieważ starszy raport nie rozróżnia pominiętych witryn. W szczegółach witryny sprawdzisz powód blokady i przejdziesz do serwera. Stan unknown po przerwanej operacji wciąż wymaga weryfikacji całego konta.

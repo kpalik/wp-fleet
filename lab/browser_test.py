@@ -16,7 +16,8 @@ from client import HTTPServer,handler,HOST
 from demo import demo
 
 manual=[]
-feed=dict(manual_only=True,running=False)
+feed=dict(manual_only=True,running=False,interval_minutes=0,next_check=0,retry_at=0)
+edited=[]
 sync=[]
 local={}
 def age(action):
@@ -27,7 +28,7 @@ store="/storage/wp-fleet"
 file_name="backup-pracownia.example-2026-12-29_01-08Z-z42.tar.gz.age"
 checksum="a"*64
 queries=[]
-flags={"severity":"critical"}
+flags={"severity":"critical","busy":True,"checks":0}
 scans=[]
 locked=True
 def mock(method,path,*args):
@@ -36,16 +37,24 @@ def mock(method,path,*args):
     if path=="scan":
         scans.append(json.loads(args[0]))
         return dict(id=1)
+    if path=="hosts" and method=="PUT":
+        edited.append(json.loads(args[0]))
+        return dict(id=1,config_version=2)
     if path=="hosts":
         rows=demo(method,path,*args)
         rows[0].update(state="pending" if not scans else "verified",result="pending" if not scans else "partial",issues=[dict(path="/srv/sites",reason="cd")] if scans else [],client="Demo",argv=["wp"],identity="demo-ref",read_metadata=True)
         if len(scans)>1:rows[0]["roots"].append(scans[-1]["root"])
+        if edited:rows[0].update(edited[-1],issues=[],result="ok")
         return rows
     if path.startswith("backups?"):
         return dict(folder=store,rows=[dict(id=i,job=i,home="https://pracownia.example",created=123456,bytes=1000000,object=name,profile="full",sha256=checksum) for i,name in enumerate([file_name,"b"*32+".tar.gz.age"],1)])
     if path=="wordfence":
         if method=="PUT":feed.update(result="pending")
         return feed
+    if path=="wordfence/schedule":
+        mins=json.loads(args[0])["minutes"]
+        feed.update(interval_minutes=mins,manual_only=not mins,next_check=int(time.time())+mins*60)
+        return {}
     if path=="wordfence/sync":
         sync.append(1)
         feed.update(result="http_429")
@@ -57,6 +66,11 @@ def mock(method,path,*args):
             row.update(last_seen=now,state="active",host_state="verified")
             row["runtime"].update(components=[dict(type="plugin",slug="fixture",version="1.0",available="1.1" if i%2==0 and flags["severity"]!="clean" else None,cvss=9.4 if i==0 and flags["severity"]=="critical" else None),dict(type="theme",slug="portfolio",version="2.1",available=None),dict(type="core",slug="wordpress",version="7.2",available=None)],checked=dict(core=now,plugins=now,themes=now))
         return rows
+    if path=="lock-idle":
+        if flags["busy"]:raise RuntimeError("API HTTP 409")
+        locked=True
+        return {}
+    if path=="queue" and not flags["busy"] and not manual:return []
     if path=="queue" and manual and manual[-1]["action"]=="inventory":
         return [dict(id=25,status="ok",action="inventory",path="/demo")]
     if path=="session" and locked:return {"locked":True}
@@ -82,6 +96,8 @@ def request(method,path,data=None):
     return result
 
 def update(action,body):
+    if action=="version":flags["checks"]+=1
+    else:assert locked and body==b"b"*40
     return {"current":"a"*40,"latest":"b"*40,"image":"unknown" if action=="version" else "b"*40}
 saved={}
 def drafts(action,body):
@@ -119,6 +135,17 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert js("return document.querySelector('#versions').textContent.includes('Wersja aktualna')")
         click("#maintenance summary")
         click("#unlock")
+        click("#maintenance summary")
+        click("#checkVersion")
+        assert "Zablokuj i zaktualizuj" in js("return $('upgrade').textContent")
+        click("#upgrade")
+        assert not locked and "Trwa zadanie" in js("return $('versions').textContent")
+        flags["busy"]=False
+        click("#upgrade")
+        assert locked and flags["checks"]==2 and "Wersja aktualna" in js("return $('versions').textContent")
+        click("#maintenance summary")
+        click("#unlock")
+        print("PASS one check then lock and apply, retry after busy")
         expected=json.loads(Path("/src/deploy/client-release.json").read_bytes())["version"]
         assert js("return $('clientVersion').innerText")==f"Klient {expected:03}"
         print("PASS running client version badge")
@@ -172,8 +199,18 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         js("field('token','token').value='fixture-only'")
         click("#saveToken")
         assert not sync and "Klucz zapisany" in js("return document.body.innerText")
+        click("[name=autoFeed]")
+        js("minutesInput.value=60")
+        click("#saveFeedSchedule")
+        assert feed["interval_minutes"]==60 and not sync
+        assert "co 60 min" in js("return $('feedMode').textContent")
+        js("$('wordfence').scrollIntoView()")
+        Path("/src/preview/wordfence.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
         click("#syncFeed")
         assert len(sync)==1 and "429" in js("return document.body.innerText")
+        click("[name=autoFeed]")
+        click("#saveFeedSchedule")
+        assert feed["manual_only"] and not feed["interval_minutes"]
         feed.update(result="ok",checked=123456,count=50,index_at=123456,index_count=50)
         click("#refresh")
         assert len(sync)==1 and "Połączenie udane" in js("return document.body.innerText")
@@ -288,6 +325,23 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert scans[-1]==dict(id=1,root="/custom/wp")
         assert "/custom/wp" in js("return $('hostConfig').textContent")
         Path("/src/preview/server.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#editHost")
+        assert js("return directoryValues()")==["/srv/sites","/custom/wp"]
+        js("$('editServer').scrollIntoView()")
+        Path("/src/preview/edit-server.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        click("#directoryRows .removeDirectory")
+        click("#moreDirectory")
+        click("#saveConfig")
+        click("#draftNav")
+        js("Array.from($('draftList').querySelectorAll('tr')).find(el=>el.textContent.includes('Edycja serwera')).querySelector('button').click()")
+        time.sleep(.8)
+        assert js("return directoryValues()")==["/custom/wp",""]
+        js("document.querySelector('#directoryRows>div:last-child input').value='/fixed';field('config','editClient').value='Edited'")
+        click("#submitConfig")
+        assert len(edited)==1 and edited[0]["roots"]==["/custom/wp","/fixed"] and edited[0]["client"]=="Edited"
+        assert not any(d["kind"]=="config" for d in saved.values())
+        assert "/srv/sites" not in js("return $('hostConfig').textContent")
+        print("PASS server edit, draft restore, path removal, Wordfence schedule on/off")
         print("PASS SSH command, resume, select all, pending scan, diagnostic and extra path")
         click("#lock")
         assert js("return document.querySelector('#workspace').hidden")

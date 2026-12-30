@@ -62,17 +62,13 @@ func (s *Store) AddMonitor(m Monitor) (int64, error) {
 		}
 		raw, err := s.scalar(fmt.Sprintf(`INSERT INTO hosts(client_id,address,port,login,host_key,ssh_identity_ref,use_default)
  VALUES((SELECT id FROM clients WHERE label=%s),%s,%d,%s,%s,%s,%d)
- ON CONFLICT(address,port,login) DO UPDATE SET address=excluded.address
- WHERE hosts.host_key=excluded.host_key AND hosts.client_id=excluded.client_id AND hosts.ssh_identity_ref=excluded.ssh_identity_ref AND hosts.use_default=excluded.use_default AND hosts.state<>'blocked' RETURNING id`,
+ ON CONFLICT(address,port,login) DO NOTHING RETURNING id`,
 			lit(m.Client), lit(m.Address), m.Port, lit(m.Login), lit(m.HostKey), lit(m.Identity), def))
 		if err != nil || raw == "" {
 			return ErrPolicy
 		}
 		id, err = strconv.ParseInt(raw, 10, 64)
 		if err != nil {
-			return err
-		}
-		if err = s.exec("DELETE FROM scan_roots WHERE host_id=" + raw); err != nil {
 			return err
 		}
 		for _, root := range m.Roots {
@@ -82,10 +78,64 @@ func (s *Store) AddMonitor(m Monitor) (int64, error) {
 		}
 		argv, _ := json.Marshal(m.Argv)
 		return s.exec(fmt.Sprintf(`INSERT INTO host_monitor(host_id,argv,read_metadata,next_check)
- VALUES(%d,%s,%d,unixepoch()) ON CONFLICT(host_id) DO UPDATE SET argv=excluded.argv,read_metadata=excluded.read_metadata,next_check=excluded.next_check,result='pending';
+ VALUES(%d,%s,%d,unixepoch());
  INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'operator','monitor','ok','HOST_%d')`, id, lit(string(argv)), read, id))
 	})
 	return id, err
+}
+
+// Only scan settings and the client label can change on an existing SSH account.
+type MonitorEdit struct {
+	ID       int64    `json:"id"`
+	Version  int64    `json:"config_version"`
+	Client   string   `json:"client"`
+	Roots    []string `json:"roots"`
+	Argv     []string `json:"argv"`
+	Metadata *bool    `json:"read_metadata"`
+}
+
+func (m MonitorEdit) Valid() bool {
+	if m.ID <= 0 || m.Version <= 0 || m.Metadata == nil || strings.TrimSpace(m.Client) == "" || len(m.Client) > 100 || strings.ContainsAny(m.Client, "\x00\n\r") || !inventory.ValidLauncher(m.Argv) || len(m.Roots) < 1 || len(m.Roots) > 12 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, root := range m.Roots {
+		if seen[root] || !inventory.ValidRoot(root) {
+			return false
+		}
+		seen[root] = true
+	}
+	return true
+}
+
+func (s *Store) EditMonitor(m MonitorEdit) error {
+	if !m.Valid() {
+		return ErrPolicy
+	}
+	return s.transaction(func() error {
+		n := strconv.FormatInt(m.ID, 10)
+		if s.expect(fmt.Sprintf(`SELECT count(*) FROM host_monitor m JOIN hosts h ON h.id=m.host_id
+ WHERE h.id=%d AND m.config_version=%d AND h.state<>'blocked'
+ AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.host_id=h.id AND j.status IN ('running','unknown'))`, m.ID, m.Version), "1") != nil {
+			return ErrPolicy
+		}
+		// Reassign only this account. Other accounts may share the previous label.
+		if err := s.exec("INSERT INTO clients(label) VALUES(" + lit(m.Client) + ") ON CONFLICT(label) DO NOTHING; UPDATE hosts SET client_id=(SELECT id FROM clients WHERE label=" + lit(m.Client) + "),state='pending' WHERE id=" + n + "; DELETE FROM scan_roots WHERE host_id=" + n); err != nil {
+			return err
+		}
+		for _, root := range m.Roots {
+			if err := s.exec("INSERT INTO scan_roots(host_id,path) VALUES(" + n + "," + lit(root) + ")"); err != nil {
+				return err
+			}
+		}
+		argv, _ := json.Marshal(m.Argv)
+		read := 0
+		if *m.Metadata {
+			read = 1
+		}
+		return s.exec(fmt.Sprintf(`UPDATE host_monitor SET config_version=config_version+1,argv=%s,read_metadata=%d,next_check=0,result='pending' WHERE host_id=%d;
+ INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'operator','edit_host','ok','HOST_%d_updated')`, lit(string(argv)), read, m.ID, m.ID))
+	})
 }
 
 func (s *Store) RequestScan(id int64, root string) error {
@@ -99,6 +149,9 @@ func (s *Store) RequestScan(id int64, root string) error {
 		}
 		if root != "" {
 			if err := s.exec("INSERT INTO scan_roots(host_id,path) VALUES(" + n + "," + lit(root) + ") ON CONFLICT DO NOTHING"); err != nil {
+				return err
+			}
+			if err := s.exec("UPDATE host_monitor SET config_version=config_version+1 WHERE changes()>0 AND host_id=" + n); err != nil {
 				return err
 			}
 			if s.expect("SELECT count(*)<=12 FROM scan_roots WHERE host_id="+n, "1") != nil {
@@ -166,6 +219,10 @@ func (s *Store) FinishScan(m Monitor, sites []inventory.Site, result string, iss
 		if err = s.exec(fmt.Sprintf("INSERT INTO scan_reports VALUES(last_insert_rowid(),%d,%s)", id, lit(string(data)))); err != nil {
 			return err
 		}
+		event, err := s.scalar("SELECT last_insert_rowid()")
+		if err != nil {
+			return err
+		}
 		var seen []string
 		for _, item := range sites {
 			siteState := "candidate"
@@ -187,9 +244,9 @@ func (s *Store) FinishScan(m Monitor, sites []inventory.Site, result string, iss
 			seen = append(seen, sid)
 			if d := item.Details; d != nil {
 				admins, _ := json.Marshal(d.Admins)
-				if err = s.exec(fmt.Sprintf(`INSERT INTO site_details(site_id,home,siteurl,title,admin_email,admins,collected_at,runtime)
- VALUES(%s,%s,%s,%s,%s,%s,unixepoch(),%s) ON CONFLICT(site_id) DO UPDATE SET home=excluded.home,siteurl=excluded.siteurl,title=excluded.title,
- admin_email=excluded.admin_email,admins=excluded.admins,collected_at=excluded.collected_at,runtime=excluded.runtime`, sid, lit(d.Home), lit(d.SiteURL), lit(d.Title), lit(d.AdminEmail), lit(string(admins)), lit(string(d.Runtime)))); err != nil {
+				if err = s.exec(fmt.Sprintf(`INSERT INTO site_details(site_id,home,siteurl,title,admin_email,admins,collected_at,runtime,scan_event)
+ VALUES(%s,%s,%s,%s,%s,%s,unixepoch(),%s,%s) ON CONFLICT(site_id) DO UPDATE SET scan_event=excluded.scan_event,home=excluded.home,siteurl=excluded.siteurl,title=excluded.title,
+ admin_email=excluded.admin_email,admins=excluded.admins,collected_at=excluded.collected_at,runtime=excluded.runtime`, sid, lit(d.Home), lit(d.SiteURL), lit(d.Title), lit(d.AdminEmail), lit(string(admins)), lit(string(d.Runtime)), event)); err != nil {
 					return err
 				}
 			}
@@ -208,7 +265,7 @@ func (s *Store) FinishScan(m Monitor, sites []inventory.Site, result string, iss
 func (s *Store) Hosts(active int64) (json.RawMessage, error) {
 
 	v, e := s.scalar(`SELECT json_group_array(json_object('id',h.id,'scanning',h.id=` + strconv.FormatInt(active, 10) + `,
- 'client',(SELECT label FROM clients WHERE id=h.client_id),'identity',CASE WHEN h.use_default THEN 'default' ELSE h.ssh_identity_ref END,
+ 'config_version',m.config_version,'client',(SELECT label FROM clients WHERE id=h.client_id),'identity',CASE WHEN h.use_default THEN 'default' ELSE h.ssh_identity_ref END,
  'argv',json(m.argv),'host_key',h.host_key,'issues',json((SELECT issues FROM scan_reports WHERE host_id=h.id ORDER BY event_id DESC LIMIT 1)),'address',h.address,'login',h.login,'port',h.port,'state',h.state,
  'result',m.result,'checked_at',m.checked_at,'next_check',m.next_check,'read_metadata',m.read_metadata,
  'roots',json((SELECT json_group_array(path) FROM scan_roots WHERE host_id=h.id))))

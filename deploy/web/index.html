@@ -6,7 +6,7 @@
 <p role="alert" hidden id="error"></p>
 <details id="maintenance" hidden>
 <summary>Aktualizacja WP Fleet na VPS</summary>
-<p>Sprawdź wersję z gałęzi main w kpalik/wp-fleet. Zanim wdrożysz zmiany, poczekaj na zakończenie zadań i zablokuj bazę. W trakcie aktualizacji pozostaw otwarte okno klienta.</p>
+<p>Sprawdź wersję z gałęzi main w kpalik/wp-fleet. Po potwierdzeniu aktualizacji klient zablokuje bazę. Zaczekaj na koniec zadań. W trakcie aktualizacji pozostaw otwarte okno klienta.</p>
 <button id="checkVersion">Sprawdź wersję</button> <button hidden id="upgrade">Zaktualizuj serwer</button>
 <p id="versions" role="status"></p>
 </details>
@@ -21,11 +21,27 @@
 <h1 id="hostTitle"></h1>
 <footer><button id="scanNow">Skanuj teraz</button><span id="hostResult"></span></footer>
 <p id="scanNote" role="status"></p><aside id="hostIssues"></aside>
-<dl id="hostConfig"></dl>
+<button id="editHost" class="secondary">Edytuj serwer</button><dl id="hostConfig"></dl>
 <form id="rootForm"><label>Dodatkowy katalog WordPressa<input name="extraRoot" required placeholder="/home/login/sklep/public_html"></label>
 <p class="hint">W katalogu strony wykonaj <code>pwd -P</code>. Dla Bedrock wybierz katalog projektu z composer.json. Zachowamy dotychczasowe katalogi. Skan może uruchomić kod WordPressa przy włączonym odczycie metadanych.</p>
 <button id="addRoot">Dodaj katalog i skanuj</button></form>
 <h2>Witryny na serwerze</h2><div></div></section>
+<section hidden id="editServer">
+<button type="button" class="secondary" id="cancelConfig">← Szczegóły serwera</button>
+<h1>Edytuj serwer</h1><p id="configAccount"></p>
+<form id="config">
+<div class="draftBar"><button type="button" id="saveConfig">Zapisz szkic</button><output id="configState"></output></div>
+<h2>Katalogi skanowania</h2>
+<p class="hint">Popraw błędny wpis lub usuń go z listy. Zostaw co najmniej jeden katalog. Po zapisie skan obejmie tylko poniższe lokalizacje i ich podkatalogi. Pliki na hostingu pozostaną bez zmian.</p>
+<div id="directoryRows"></div>
+<button type="button" class="secondary" id="moreDirectory">+ Dodaj katalog</button>
+<h2>Ustawienia konta</h2>
+<label>Klient<input name="editClient" required></label>
+<label>PHP i WP-CLI<input name="editArgv" placeholder="wp" required></label>
+<label><input name="editMetadata" type="checkbox"> Zezwalam na WP-CLI i odczyt danych w tych katalogach</label>
+<p class="hint">Wyłączenie tej zgody zatrzyma wykonywanie kopii i aktualizacji na tym koncie. Po udanym pełnym skanie witryny poza zakresem zostaną oznaczone jako brakujące. Historia, kopie i plany pozostaną zapisane.</p>
+<footer><button id="submitConfig">Zapisz i skanuj</button></footer>
+</form></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="archives"><button id="archiveBack" class="secondary" hidden>Wróć do witryny</button>
 <h1>Kopie zapasowe</h1><p id="archiveScope"></p>
@@ -67,7 +83,12 @@
 <p id="historyCount" role="status"></p><div></div>
 <footer><button class="secondary" id="newer">Poprzednia</button><span id="pageNo"></span><button id="older">Następna</button></footer></section>
 <section hidden id="queue"><output id="receipt"></output><h1>Kolejka</h1><p>Ostatnie 100 zadań. Kliknij Odśwież, aby sprawdzić wynik. Stan unknown wymaga weryfikacji hosta.</p><div></div></section>
-<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz i indeks</button></form></section>
+<section hidden id="wordfence"><h1>Wordfence Intelligence</h1><p id="feedMode"></p><output role="status" id="feed"></output><p id="feedData"></p><button disabled id="syncFeed">Pobierz dane Wordfence teraz</button><form id="feedSchedule" hidden><h2>Automatyczne pobieranie indeksu</h2>
+<label><input name="autoFeed" type="checkbox"> Pobieraj dane zgodnie z harmonogramem</label>
+<label>Odstęp w minutach<input name="feedMinutes" type="number" min="1" max="525600" step="1" required value="360" disabled></label>
+<p class="hint">Jeden wspólny indeks dla wszystkich witryn. Na początek możesz ustawić 360 minut (6 godzin), później np. 120 lub 60. Zapis ustawia pierwszą próbę za wybrany czas. VPS wymaga odblokowanej bazy.</p>
+<button id="saveFeedSchedule">Zapisz harmonogram</button> <output id="scheduleNote" role="status"></output></form>
+<form id="token"><label>Klucz API<input type="password" name="token" autocomplete="off" required minlength="8"></label><button disabled id="saveToken">Zapisz klucz</button> <button type="button" id="forget">Usuń klucz i indeks</button></form></section>
 <section hidden id="draftList"><h1>Szkice</h1><p>Niekompletne dane są szyfrowane w lokalnym profilu. Szkic nie uruchamia skanu ani zmian na serwerze.</p><div></div></section>
 <section hidden id="add"><h1>Dodaj serwer</h1>
 <form id="host"><div class="draftBar"><button id="saveHost" type="button">Zapisz szkic</button> <button id="newHost" type="button">Nowy formularz</button><output id="hostState"></output></div><label>Klient<input name="client" required></label><label>Adres hostingu<input name="address" required></label>
@@ -113,7 +134,7 @@
 <label><input type="checkbox" name="read_metadata"> Zezwalam na WP-CLI i odczyt danych w podanych katalogach</label>
 <button>Zapisz i zleć skan</button></form></section>
 <section hidden id="details"><button id="backSites" class="secondary">← Wróć do witryn</button>
-<h1 id="detailTitle">Szczegóły witryny</h1><p id="detailPath"></p>
+<h1 id="detailTitle">Szczegóły witryny</h1><p id="detailPath"></p><p id="siteBlock" role="status"></p><button id="siteHost" class="secondary">Szczegóły serwera</button>
 <div class="tools"><button id="checkSite">Sprawdź aktualizacje</button><button id="detailUpdate">Aktualizuj teraz</button><button id="detailBackup">Kopia teraz</button><button id="detailArchives" class="secondary">Zapisane kopie</button><button class="secondary" id="detailPlan">Edytuj plan</button></div>
 <output id="checkResult" role="status"></output><p id="detailUpdates"></p>
 <article id="components"><h2>Wersje komponentów</h2><div></div><p>Ocena CVSS dotyczy poprawki oznaczonej przez Wordfence dla proponowanej wersji. Kreska oznacza brak dopasowanej oceny. Samo dopasowanie nie potwierdza podatności witryny.</p></article>
