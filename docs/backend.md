@@ -70,3 +70,9 @@ GET /v1/history-page zwraca rows (do 30 zdarzeń malejąco po id) i more (czy s�
 GET /v1/sites uzupełnia runtime.components o cvss i cve na podstawie lokalnego indeksu dla proponowanej wersji. Pole runtime.refresh_failed sygnalizuje błąd ponownego odczytu. Schemat bazy pozostaje w wersji 011.
 
 W 019 GET /v1/sites zwraca readiness. Pole ready oznacza, że ostatni skan potwierdził witrynę. POST /v1/manual przy HTTP 409 zwraca reason, np. unconfirmed, stale, metadata_off, duplicate, version, unknown lub profile. POST /v1/lock-idle zwraca 204 po zamknięciu bazy i 409, gdy trwa skan, wykonanie zadania lub pobieranie Wordfence.
+
+## Zakres i diagnostyka (020)
+
+PUT /v1/automation i POST /v1/manual dla update przyjmują pola `"selection":"exclude","excluded":[],"approved":[]` dla wszystkich elementów. Wyjątki trafiają do excluded. Tryb include lub brak selection zachowuje wcześniejszą listę approved. Aktywna lista mieści do 100 identyfikatorów. W trybie exclude trzeba jawnie przesłać tablicę excluded. GET /v1/execution zwraca tryb i obie listy.
+
+GET /v1/history-page i GET /v1/history zwracają log w zdarzeniu finish. Zawiera czas UTC, skróty poleceń, kod wyjścia, rozmiar odpowiedzi i rozpoznane wyniki. Brak danych oznacza wcześniejsze zadanie lub brak zapisu. Dziennik zajmuje do 12 000 bajtów. Przy przekroczeniu limitu widoczna jest końcówka. Po przerwaniu procesu przed zakończeniem zadania dziennik może być niedostępny.

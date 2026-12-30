@@ -1,5 +1,7 @@
 # Wymagania i kryteria odbioru
 
+Wersja 020 wymaga zakresu obejmującego nowe składniki z trwałymi wykluczeniami, zachowania wcześniejszych zgód, weryfikacji schematu WP i rozróżnienia błędów testu HTTPS. Operator ma widzieć przebieg zadania po zakończeniu bez dostępu do plików hostingu.
+
 Po skanie częściowym serwer 019 ma dopuszczać ręczne i automatyczne zadania wyłącznie dla witryn z potwierdzonymi metadanymi z ostatniego skanu. Odmowa podaje powód. Aktualizacja VPS ma zapisywać szkice, sprawdzać bezczynność i blokować bazę po jednej decyzji operatora.
 
 Wersja 019 wymaga zastępowania listy katalogów bez zmiany konta SSH, możliwości zapisania niepełnej edycji lokalnie, ochrony przed równoczesnymi zmianami i ponownego skanu po zapisie. Harmonogram Wordfence ma być opcjonalny, wspólny dla wszystkich witryn, konfigurowalny w minutach i domyślnie wyłączony. Po błędzie zachowuje działający indeks. Pobieranie ręczne i okresowe mają wspólną blokadę po 429.
@@ -61,4 +63,4 @@ Przed zmianą sprawdzić zdrowie HTTP na zatwierdzonym adresie, stan wersji, dos
 
 Jedna aktywna operacja na konto, proponowany limit globalny 3. Harmonogram inicjalnie wyłączony. Klucz powtórzeń składa się z harmonogramu i terminu UTC. Transakcja rezerwuje zadanie i zapisuje zdarzenie. Pracownik odnawia dzierżawę. Gdy wygasa, zadanie przechodzi w unknown i blokuje kolejne do weryfikacji stanu. Ponawiać tylko bezpieczne odczyty z limitem i rosnącą przerwą. Dwa konta z dostępem do tej samej witryny wymagają wykluczenia duplikatu przed aktywacją.
 
-Każdy krok ma początek i wynik, aktora, czas oraz kod z zamkniętego słownika. Dotyczy też eksportów, zmian konfiguracji i odtworzeń. Bez stdout, haseł i pełnych komend. Gdy nie można zapisać zamiaru, nie podejmować operacji. Przed odblokowaniem dostępny jest tylko oddzielny techniczny dziennik bez danych klientów. Raporty okresowe w UI i CSV z ochroną przed formułami arkusza. Eksport jest jawną kopią danych i wymaga świadomego wyboru lokalizacji.
+Każdy krok ma początek i wynik, aktora, czas oraz kod z zamkniętego słownika. Dotyczy też eksportów, zmian konfiguracji i odtworzeń. Bez surowego stdout i stderr, haseł i pełnych komend powłoki. Gdy nie można zapisać zamiaru, nie podejmować operacji. Przed odblokowaniem dostępny jest tylko oddzielny techniczny dziennik bez danych klientów. Raporty okresowe w UI i CSV z ochroną przed formułami arkusza. Eksport jest jawną kopią danych i wymaga świadomego wyboru lokalizacji.

@@ -1,15 +1,15 @@
 {
-  "version": 19,
+  "version": 20,
   "runtime": 1,
   "files": {
     "client.py": "976ea1c70a201e7612d4e1aae38784bbae55dab9da408d6f21d755bc79041c23",
-    "drafts.py": "b1d101945f8ab86bcd3f7ba9260097a5aabf2e4d5cb87fd9de31e4e97ebc0a00",
+    "drafts.py": "f2fe60f74d905c33fd47685dadfa04ab9cfe03b5c67eda278880be73d3df49cd",
     "fleetctl.py": "9013eca463a4f75711ec88122f944cd972c3a8a85d2b7e3dd85a34fb71e989b4",
     "recovery.py": "b5ae1ddcdfc6b69949bedd4022acbdd65332adc60be02126202fef4b98943e0a",
     "update.sh": "de8062ba5d8c7831baf25dd9db4421077e92c1949a85e1357caf6f923b4dec3b",
     "updater.py": "4117d5f56f0ebf2359d70db6df4ee759450a6fd5f8b20ac4b5fe43acffbeb3b0",
-    "web/app.js": "4835985e8c0549b6a0f2ddee3b9f9e8918928f1ae5bfce198c99a63287358e9c",
-    "web/index.html": "3fef6e4f2d8075af44f69c4315f88f0e3927410983847879e9de48e131e91036",
-    "web/style.css": "00874d46b598416f72b86a929914c0dd3d7e93bc351c44dcc044fad8116b8274"
+    "web/app.js": "4a2d5c108152cc8ac45f23e40cf3cd8db76333b54a30534789c1006ac4b63375",
+    "web/index.html": "025d30344d5095970b11f7746baf476235f33e4139acf5f6dc78a4f6befb9c13",
+    "web/style.css": "8796d6116a9b88b0486167a9fbe5e2a75eec338584805fa0e96c5c5a2ed7eae5"
   }
 }

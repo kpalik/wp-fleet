@@ -88,7 +88,7 @@ func TestQueueWordPress(t *testing.T) {
 		t.Fatal("restore feed", e)
 	}
 	recipient, _ := os.ReadFile("/tmp/recipient")
-	payload, _ := json.Marshal(map[string]any{"site_id": 1, "version": 1, "backup": true, "update": true, "profile": "uploads", "recipient": strings.TrimSpace(string(recipient)), "approved": []string{"plugin:fleet-fixture"}, "health": "https://fleet.test/", "marker": "FleetLab"})
+	payload, _ := json.Marshal(map[string]any{"site_id": 1, "version": 1, "backup": true, "update": true, "profile": "uploads", "recipient": strings.TrimSpace(string(recipient)), "selection": "exclude", "excluded": []string{"plugin:another-plugin"}, "health": "https://fleet.test/", "marker": "FleetLab"})
 	if os.Getenv("WP_FLEET_MANUAL") == "1" {
 		call("DELETE", "wordfence", nil)
 		for i, action := range []string{"backup", "update"} {
@@ -154,7 +154,8 @@ func TestQueueWordPress(t *testing.T) {
 			t.Log("PASS refreshed immediately before next queue job")
 		}
 	}
-	if !bytes.Contains(call("GET", "history?before=0", nil), []byte("plugin:fleet-fixture")) {
+	history := call("GET", "history?before=0", nil)
+	if !bytes.Contains(history, []byte("wp plugin update fleet-fixture --version=1.1.0")) || !bytes.Contains(history, []byte("HTTP 200")) || !bytes.Contains(history, []byte("plugin:fleet-fixture")) {
 		t.Fatal("history")
 	}
 	var archives struct {
@@ -183,8 +184,15 @@ func TestQueueWordPress(t *testing.T) {
 		q, _ = json.Marshal(all[1:])
 		t.Log("PASS manual inventory refresh over SSH")
 	}
+	expectedChecks := 2
+	if os.Getenv("WP_FLEET_MANUAL") == "1" {
+		expectedChecks++
+		if !bytes.Contains(history, []byte("wp core update-db")) || !bytes.Contains(history, []byte("db_current")) {
+			t.Fatal("missing verified schema upgrade")
+		}
+	}
 	var rows []struct{ Status, Code, Object string }
-	if json.Unmarshal(q, &rows) != nil || len(rows) != 2 || rows[0].Code != "updated_1" || rows[1].Code != "verified" || checks != 2 {
+	if json.Unmarshal(q, &rows) != nil || len(rows) != 2 || rows[0].Code != "updated_1" || rows[1].Code != "verified" || checks != expectedChecks {
 		t.Fatal(string(q), checks)
 	}
 	for _, r := range rows {

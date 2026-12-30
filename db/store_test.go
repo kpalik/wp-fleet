@@ -47,7 +47,7 @@ func TestEncryptedDatabase(t *testing.T) {
 	if err = s.expect("SELECT label FROM clients", "private-demo-label"); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.expect("PRAGMA user_version", "15"); err != nil {
+	if err = s.expect("PRAGMA user_version", "16"); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.SiteCount(); n != 0 || err != nil {

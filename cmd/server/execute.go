@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +22,7 @@ import (
 )
 
 func checkHTTPS(ctx context.Context, address, marker string) error {
-	bad := errors.New("health_failed")
+	bad := diagnosis("Nieprawidłowy adres HTTPS, port lub pusty tekst kontrolny.")
 	if !strings.HasPrefix(address, "https://") || marker == "" {
 		return bad
 	}
@@ -33,11 +33,11 @@ func checkHTTPS(ctx context.Context, address, marker string) error {
 		}
 		ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", h)
 		if e != nil || len(ips) == 0 {
-			return nil, bad
+			return nil, diagnosis("DNS nie zwrócił adresu. Sprawdź domenę.")
 		}
 		ip := ips[0].Unmap()
 		if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.String() == "168.63.129.16" {
-			return nil, bad
+			return nil, diagnosis("DNS wskazuje adres niepubliczny lub niedozwolony.")
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), p))
 	}}
@@ -49,14 +49,14 @@ func checkHTTPS(ctx context.Context, address, marker string) error {
 	r.Header.Set("Cache-Control", "no-cache")
 	resp, e := client.Do(r)
 	if e != nil {
-		return bad
+		return networkReason(e)
 	}
 	defer resp.Body.Close()
 	b, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if e != nil || resp.StatusCode != 200 || !bytes.Contains(b, []byte(marker)) {
-		return bad
+	if e != nil && resp.StatusCode == 200 {
+		return diagnosis("HTTP 200. Przerwano odczyt treści HTML.")
 	}
-	return nil
+	return responseReason(resp.StatusCode, b, marker)
 }
 func shArg(v string) string { return "'" + strings.ReplaceAll(v, "'", "'\\''") + "'" }
 func (j *job) cd() string {
@@ -99,6 +99,20 @@ func (i *input) close() {
 	}
 }
 func (j *job) save() (int64, error) {
+	id, err := j.archive()
+	if err == nil {
+		j.note("wp db export + tar + age · zapisano i sprawdzono kopię #" + strconv.FormatInt(id, 10))
+	} else {
+		msg := "Sprawdź katalog kopii, uprawnienia, eksport SQL i strumień tar."
+		switch err.Error() {
+		case "storage disabled", "storage marker missing", "wrong storage", "source capacity insufficient", "destination capacity insufficient", "probe", "insufficient backup capacity", "incomplete stream", "readback verification failed", "storage unavailable or full", "empty or failed SQL export", "unsafe path", "links or special files require explicit backup profile", "no regular files":
+			msg = err.Error()
+		}
+		j.note("Błąd kopii · " + msg)
+	}
+	return id, err
+}
+func (j *job) archive() (int64, error) {
 	w := j.w
 	profile, ok := catalog.Resolve(w.Profile, w.Layout)
 	if !ok {
@@ -127,7 +141,7 @@ func (j *job) save() (int64, error) {
 		paths += " " + shArg(p)
 	}
 	probe := "set -e; " + j.cd() + "df -Pk . | awk 'END{print $4}'; du -sk" + paths + " | awk '{n+=$1} END{printf \"%.0f\\n\",n}'; " + j.wp() + "db query 'SELECT COALESCE(SUM(data_length+index_length),0) FROM information_schema.tables WHERE table_schema=DATABASE()' --skip-column-names"
-	raw, e := j.remote.read(j.ctx, probe, 2*time.Minute)
+	raw, e := j.read(probe, 2*time.Minute)
 	nums := strings.Fields(string(raw))
 	if e != nil || len(nums) != 3 {
 		return 0, errors.New("probe")
@@ -203,6 +217,80 @@ func newer(a, b string) bool {
 	}
 	return false
 }
+func selected(w db.Execution, name string) bool {
+	if w.Selection == "exclude" {
+		return !slices.Contains(w.Excluded, name)
+	}
+	return slices.Contains(w.Approved, name)
+}
+
+// WordPress can otherwise install unrelated translations through the upgrader hook.
+func (j *job) mutationWP() string {
+	return j.wp() + "--exec=" + shArg(`WP_CLI::add_hook("after_wp_load",static function(){add_filter("async_update_translation","__return_false",PHP_INT_MAX);});`) + " "
+}
+
+type pendingMaintenance struct {
+	Schema bool                          `json:"schema"`
+	Packs  []struct{ Type, Slug string } `json:"packs"`
+}
+
+func (j *job) pending() (pendingMaintenance, error) {
+	var p pendingMaintenance
+	b, e := j.read(j.wp()+"eval "+shArg(`
+require_once ABSPATH."wp-includes/update.php";
+require ABSPATH."wp-includes/version.php";
+if(!isset($wp_db_version)||!is_numeric(get_option("db_version"))){WP_CLI::error("db_version");}
+$packs=[];
+foreach(wp_get_translation_updates() as $u){$packs[]=["type"=>$u->type,"slug"=>$u->slug??""];}
+echo wp_json_encode(["schema"=>(int)get_option("db_version")<(int)$wp_db_version,"packs"=>$packs]);`), 60*time.Second)
+	if e != nil || json.Unmarshal(b, &p) != nil || p.Packs == nil {
+		return p, errors.New("maintenance_check")
+	}
+	j.note(fmt.Sprintf("Wymagana migracja schematu WP · %t · pakiety językowe %d", p.Schema, len(p.Packs)))
+	return p, nil
+}
+func (p pendingMaintenance) languages(x db.Execution) []string {
+	if !selected(x, "translations") {
+		return nil
+	}
+	seen := map[string]bool{}
+	var commands []string
+	for _, pack := range p.Packs {
+		name, command := "core", "language core update"
+		if pack.Type != "core" {
+			name = pack.Type + ":" + pack.Slug
+			if !maintenance.Component.MatchString(name) {
+				continue
+			}
+			command = "language " + pack.Type + " update " + pack.Slug
+		}
+		// Legacy include plans with translations selected previously covered all language packs.
+		if seen[name] || x.Selection == "exclude" && !selected(x, name) {
+			continue
+		}
+		seen[name] = true
+		commands = append(commands, command)
+	}
+	return commands
+}
+
+func (j *job) upgradeSchema() error {
+	if err := j.event("schema", "start", "core_db"); err != nil {
+		return err
+	}
+	j.touched = true
+	j.uncertain = true
+	if _, e := j.read(j.wp()+"core update-db", 5*time.Minute); e != nil {
+		_ = j.event("schema", "failed", "db_update")
+		return e
+	}
+	if p, e := j.pending(); e != nil || p.Schema {
+		_ = j.event("schema", "failed", "db_verify")
+		return errors.New("db_verify")
+	}
+	return j.event("schema", "ok", "db_current")
+}
+
 func (j *job) plan() (changes []update, err error) {
 	j.a.mu.Lock()
 	idx := j.a.releases
@@ -218,7 +306,7 @@ func (j *job) plan() (changes []update, err error) {
 	}
 	wp := j.wp()
 	add := func(u update) {
-		if !approved[u.Name] || !newer(u.Target, u.Old) {
+		if !selected(j.w.Execution, u.Name) || !newer(u.Target, u.Old) {
 			return
 		}
 		_, security := idx[u.Name+"@"+u.Target]
@@ -228,7 +316,7 @@ func (j *job) plan() (changes []update, err error) {
 		}
 	}
 	for _, kind := range []string{"plugin", "theme"} {
-		need := false
+		need := j.w.Selection == "exclude"
 		for name := range approved {
 			if strings.HasPrefix(name, kind+":") {
 				need = true
@@ -237,7 +325,7 @@ func (j *job) plan() (changes []update, err error) {
 		if !need {
 			continue
 		}
-		b, e := j.remote.read(j.ctx, wp+kind+" list --fields=name,version,update_version --format=json", 90*time.Second)
+		b, e := j.read(wp+kind+" list --fields=name,version,update_version --format=json", 90*time.Second)
 		var rows []struct {
 			Name, Version string
 			Target        string `json:"update_version"`
@@ -253,13 +341,13 @@ func (j *job) plan() (changes []update, err error) {
 			add(update{Name: name, Old: row.Version, Target: row.Target, Command: kind + " update " + row.Name + " --version=" + row.Target, Version: kind + " get " + row.Name + " --field=version"})
 		}
 	}
-	if approved["core"] {
-		current, e := j.remote.read(j.ctx, wp+"core version", 30*time.Second)
+	if selected(j.w.Execution, "core") {
+		current, e := j.read(wp+"core version", 30*time.Second)
 		if e != nil {
 			return nil, e
 		}
 		old := strings.TrimSpace(string(current))
-		b, e := j.remote.read(j.ctx, wp+"core check-update --minor --format=json", 90*time.Second)
+		b, e := j.read(wp+"core check-update --minor --format=json", 90*time.Second)
 		var rows []struct{ Version string }
 		if e != nil || json.Unmarshal(b, &rows) != nil {
 			return nil, errors.New("core_check")
@@ -274,7 +362,7 @@ func (j *job) plan() (changes []update, err error) {
 	return changes, nil
 }
 func (j *job) refreshInventory() error {
-	raw, e := j.remote.read(j.ctx, j.wp()+inventory.RefreshCommand(), 180*time.Second)
+	raw, e := j.read(j.wp()+inventory.RefreshCommand(), 180*time.Second)
 	if e != nil {
 		return e
 	}
@@ -298,12 +386,33 @@ func (j *job) execute() (string, string) {
 	}
 	list, err := j.plan()
 	if err != nil {
+		switch err.Error() {
+		case "inventory", "core_check", "feed_unavailable":
+			j.note("Nie można ustalić wersji · " + err.Error())
+		}
 		return "blocked", "check_failed"
 	}
-	if len(list) == 0 {
-		return "ok", "no_approved_changes"
+	regular := j.w.Actor == "operator" || j.w.Night && time.Now().UTC().Hour() < 5
+	x := j.w.Execution
+	var languages []string
+	schema := false
+	for _, u := range list {
+		j.note("Plan · " + u.Name + " " + u.Old + " → " + u.Target)
 	}
-	check := func() error { return j.health(j.ctx, j.w.Health, j.w.Marker) }
+	if len(list) == 0 {
+		if regular && (selected(x, "core") || selected(x, "translations")) {
+			p, e := j.pending()
+			if e != nil {
+				return "blocked", "maintenance_check"
+			}
+			schema = selected(x, "core") && p.Schema
+			languages = p.languages(x)
+		}
+		if !schema && len(languages) == 0 {
+			return "ok", "no_approved_changes"
+		}
+	}
+	check := j.healthCheck
 	if check() != nil {
 		return "blocked", "precheck_failed"
 	}
@@ -312,7 +421,7 @@ func (j *job) execute() (string, string) {
 		return "failed", "backup_failed"
 	}
 	for _, u := range list {
-		v, e := j.remote.read(j.ctx, j.wp()+u.Version, 30*time.Second)
+		v, e := j.read(j.wp()+u.Version, 30*time.Second)
 		if e != nil || strings.TrimSpace(string(v)) != u.Old {
 			return "blocked", "version_drift"
 		}
@@ -329,15 +438,15 @@ func (j *job) execute() (string, string) {
 		}
 		j.touched = true
 		j.uncertain = true
-		if _, e = j.remote.read(j.ctx, j.wp()+u.Command, 10*time.Minute); e != nil {
+		if _, e = j.read(j.mutationWP()+u.Command, 10*time.Minute); e != nil {
 			return "failed", "verify_remote_state"
 		}
 		if u.Name == "core" {
-			if _, e = j.remote.read(j.ctx, j.wp()+"core update-db", 5*time.Minute); e != nil {
+			if e = j.upgradeSchema(); e != nil {
 				return "failed", "db_update"
 			}
 		}
-		v, e = j.remote.read(j.ctx, j.wp()+u.Version, 30*time.Second)
+		v, e = j.read(j.wp()+u.Version, 30*time.Second)
 		if e != nil || strings.TrimSpace(string(v)) != u.Target || check() != nil {
 			return "failed", "postcheck_failed"
 		}
@@ -346,25 +455,37 @@ func (j *job) execute() (string, string) {
 		}
 		j.uncertain = false
 	}
-	for _, name := range j.w.Approved {
-		if name != "translations" {
-			continue
+	if len(list) > 0 && (selected(x, "translations") || regular && selected(x, "core")) {
+		p, e := j.pending()
+		if e != nil {
+			return "failed", "maintenance_check"
 		}
-		for _, part := range []string{"core", "plugin", "theme"} {
-			command := "language " + part + " update"
-			if part != "core" {
-				command += " --all"
-			}
-			if j.event("translations", "start", part) != nil {
-				return "blocked", "policy_changed"
-			}
-			j.uncertain = true
-			if _, e := j.remote.read(j.ctx, j.wp()+command, 3*time.Minute); e != nil || check() != nil {
-				return "failed", "language_check"
-			}
-			j.uncertain = false
+		schema = regular && selected(x, "core") && p.Schema
+		languages = p.languages(x)
+	}
+	if schema {
+		if j.upgradeSchema() != nil || check() != nil {
+			return "failed", "db_update"
 		}
-		break
+		j.uncertain = false
+	}
+	for _, command := range languages {
+		if j.event("translations", "start", command) != nil {
+			return "blocked", "policy_changed"
+		}
+		j.uncertain = true
+		j.touched = true
+		if _, e := j.read(j.mutationWP()+command, 3*time.Minute); e != nil || check() != nil {
+			_ = j.event("translations", "failed", "language_check")
+			return "failed", "language_check"
+		}
+		if j.event("translations", "ok", command) != nil {
+			return "failed", "audit_failed"
+		}
+		j.uncertain = false
+	}
+	if len(list) == 0 {
+		return "ok", "maintenance_updated"
 	}
 	return "ok", fmt.Sprintf("updated_%d", len(list))
 }

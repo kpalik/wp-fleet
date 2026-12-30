@@ -154,10 +154,11 @@
 <label>Jaki tekst musi być na działającej stronie?<input name="marker" placeholder="np. Dostawa i zwroty" aria-describedby="markerInfo"></label>
 <p id="markerInfo" class="hint">Skopiuj stały fragment tekstu, np. „Dostawa i zwroty” z menu lub stopki, bez cudzysłowów. Sprawdź w źródle strony (Ctrl+U, potem Ctrl+F), czy występuje dokładnie w tej postaci. WP Fleet szuka go przed zmianami i po nich. Unikaj dat, cen i treści wczytywanych później przez JavaScript.</p>
 <h2>Co wolno aktualizować?</h2>
-<p class="hint">Zaznacz dozwolone elementy. Pozostałe pozostaną bez zmian. Tłumaczenia można dołączyć do aktualizacji kodu. Wtedy obejmą cały WordPress, wszystkie wtyczki i motywy.</p>
-<aside id="bulk"><label><input id="selectAll" type="checkbox"> Zaznacz wszystkie <span id="selectedCount"></span></label></aside><div id="choices"></div>
+<label>Zakres aktualizacji<select name="selection"><option value="exclude">Wszystkie obecne i przyszłe elementy z wyjątkiem zaznaczonych</option><option value="include">Tylko zaznaczone elementy</option></select></label>
+<p id="scopeHint" role="status"></p>
+<aside id="bulk"><label><input id="selectAll" type="checkbox"> <span id="bulkLabel"></span> <span id="selectedCount"></span></label></aside><div id="choices"></div>
 <details id="manualComponents"><summary>Lista identyfikatorów do ręcznej edycji</summary>
-<label>Dozwolone elementy oddzielone przecinkiem<input name="approved" placeholder="core, plugin:akismet, translations"></label></details>
+<label><span id="listLabel"></span><input name="approved" placeholder="core, plugin:akismet, translations"></label></details>
 <div class="schedule"><label><input type="checkbox" name="night"> Zezwalaj też na zwykłe aktualizacje między 00:00 a 05:00 UTC</label></div>
 </div>
 <button class="schedule">Zapisz plan</button></form>

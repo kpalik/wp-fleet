@@ -122,7 +122,7 @@ func (s *Store) FilterHistory(f HistoryFilter) (HistoryPage, error) {
 	raw, e := s.scalar(`SELECT json_group_array(json(rowdata)) FROM (
  SELECT json_object('id',ev.id,'at',ev.at,'job',ev.job_id,'actor',ev.actor,'step',ev.step,'result',ev.outcome,'code',ev.code,'issues',json((SELECT issues FROM scan_reports WHERE event_id=ev.id)),
  'host',h.address,'home',d.home,'path',s.path,'action',j.action,'bytes',b.bytes,
- 'changes',CASE WHEN ev.step='finish' THEN (SELECT group_concat(component||' '||old_version||' → '||coalesce(actual_version,'?'),', ') FROM changes WHERE job_id=ev.job_id) END) AS rowdata
+ 'log',CASE WHEN ev.step='finish' THEN j.diagnostic END,'changes',CASE WHEN ev.step='finish' THEN (SELECT group_concat(component||' '||old_version||' → '||coalesce(actual_version,'?'),', ') FROM changes WHERE job_id=ev.job_id) END) AS rowdata
  FROM events ev
  LEFT JOIN jobs j ON j.id=ev.job_id
  LEFT JOIN sites s ON s.id=coalesce(j.site_id,CASE WHEN ev.code GLOB 'SITE_[0-9]*' THEN CAST(substr(ev.code,6) AS INTEGER) END)

@@ -1,6 +1,6 @@
 # WP Fleet
 
-WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 019 jest przeznaczony do prób na własnych witrynach testowych.
+WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan w SQLCipher. Lokalny klient łączy się z API przez tunel SSH i mTLS. Pilotaż 020 jest przeznaczony do prób na własnych witrynach testowych.
 
 ## Szybki start
 
@@ -9,7 +9,9 @@ WP Fleet zarządza WordPressami przez SSH. Serwer Go w Dockerze przechowuje stan
 3. Przy pierwszym parowaniu wklej linię WPF1 z instalatora albo wpisz parametry SSH oraz katalog instalacyjny ręcznie. [Szyfrowana kopia profilu](docs/klient.md#na-drugim-komputerze) umożliwia przeniesienie panelu na drugi komputer.
 4. Po starcie otwórz panel pod adresem `http://127.0.0.1:18765`. Wklej kod z terminala i odblokuj bazę. Przed włączeniem planu sprawdź [zasady automatyzacji](docs/automatyzacja.md).
 
-**Przejście na 019.** W Windows uruchom `client.cmd` z wersji 013 lub nowszej i zaakceptuj aktualizację. Przy starszym kliencie rozpakuj nowy ZIP. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md) przez **Sprawdź wersję → Zablokuj i zaktualizuj**. Po odblokowaniu na kontach z wcześniejszym wynikiem partial użyj **Serwery → Szczegóły → Skanuj teraz**. Poprawnie rozpoznane witryny mogą pracować mimo błędu w innym katalogu. Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+**Przejście na 020.** W Windows uruchom `client.cmd` z wersji 013 lub nowszej i zaakceptuj aktualizację. Przy starszym kliencie rozpakuj nowy ZIP. [Zaktualizuj VPS z panelu](docs/aktualizacja-serwera.md) przez **Sprawdź wersję → Zablokuj i zaktualizuj**. Po odblokowaniu na kontach z wcześniejszym wynikiem partial użyj **Serwery → Szczegóły → Skanuj teraz**. Poprawnie rozpoznane witryny mogą pracować mimo błędu w innym katalogu. Przy kolejnych uruchomieniach Windows zapyta o zgodę na dostępne aktualizacje klienta.
+
+W 020 nowe plany klasycznego WordPressa obejmują również przyszłe wtyczki i motywy. W [zakresie aktualizacji](docs/klient.md#wybór-komponentów) zaznacz tylko wyjątki. Stare listy zgód pozostają aktywne. W **Historii** rozwiń dziennik przy zakończonym zadaniu, aby sprawdzić wyniki poleceń i testu HTTPS.
 
 Domyślnie pobierasz dane Wordfence ręcznie. W 019 możesz [ustawić odstęp w minutach](docs/automatyzacja.md#harmonogram-wordfence) w zakładce Wordfence. Od 015 SQLCipher zachowuje ostatni udany indeks. Po przejściu z 014 pobierz go raz po odnowieniu limitu. W **Witryny → Edytuj plan** wygeneruj [domyślny klucz age](docs/klient.md#domyślny-klucz-age). Zabezpiecz wskazaną kopię profilu na osobnym nośniku.
 

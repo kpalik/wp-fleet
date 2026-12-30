@@ -132,7 +132,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
 		d.DisallowUnknownFields()
-		if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || len(req.Approved) > 100 || req.SiteID < 1 || req.Version < 1 || req.Backup == nil || req.Update == nil {
+		if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || !validSelection(req.Execution) || req.SiteID < 1 || req.Version < 1 || req.Backup == nil || req.Update == nil {
 			w.WriteHeader(400)
 			return
 		}

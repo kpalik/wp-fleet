@@ -1,5 +1,7 @@
 # Baza operacyjna
 
+[016](../db/migrations/016_selection.sql) dodaje do execution tryb selection i tablicę JSON excluded. Dotychczasowe zgody approved zachowują tryb include. Widok run_settings obsługuje także wcześniejsze zlecenia ręczne. jobs.diagnostic przechowuje ograniczony dziennik w SQLCipher, zapisany w transakcji zakończenia zadania. Stare zadania mają NULL.
+
 [015](../db/migrations/015_site_scan.sql) wiąże site_details.scan_event z raportem skanu. Widok site_check wyznacza gotowość poszczególnych witryn. Migracja odtwarza powiązanie tylko dla aktywnych witryn z pełnym raportem ok.
 
 [014](../db/migrations/014_feed_schedule.sql) dodaje do wordfence odstęp w minutach (0 wyłącza automat), termin końca blokady retry_at, licznik kolejnych odpowiedzi 429 i źródło próby. next_check określa kolejne pobranie. Migracja zachowuje token i indeks.
@@ -31,6 +33,16 @@ erDiagram
     INTEGER event_id PK,FK
     INTEGER host_id FK
     TEXT issues
+  }
+  execution {
+    INTEGER site_id PK,FK
+    TEXT selection
+    TEXT approved
+    TEXT excluded
+  }
+  jobs {
+    INTEGER id PK
+    TEXT diagnostic
   }
   sites ||--o| execution : ustawienia
   wordfence_index {

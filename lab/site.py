@@ -108,8 +108,12 @@ def backup():
     result["jobs"]=json.loads(Path("/tmp/queue-results").read_text())
     ssh("cat > wp-content/plugins/fleet-fixture/fleet-fixture.php",data=fixture)
     ssh("cat > /tmp/fleet-fixture.zip",data=z.getvalue())
+    schema=int(wp("option get db_version"))
+    wp("option update db_version "+str(schema-1))
     sp.run(["go","test","-v","-count=1","-run","TestQueueWordPress","./cmd/server"],env=dict(os.environ,WP_FLEET_LAB="1",WP_FLEET_MANUAL="1"),stdout=sys.stderr,check=True)
     assert wp("plugin get fleet-fixture --field=version")=="1.1.0"
+    assert int(wp("option get db_version"))==schema
+    print("PASS restored WordPress db_version via core update-db",file=sys.stderr)
     result["jobs"]+=json.loads(Path("/tmp/queue-results").read_text())
     Path("/tmp/result").write_text(json.dumps(result))
 

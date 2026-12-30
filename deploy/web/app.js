@@ -325,6 +325,13 @@ function issueList(issues,partial){
 function historyInfo(e){
  const box=document.createElement('span');
  box.textContent=[e.code,e.changes,e.bytes?e.bytes.toLocaleString('pl-PL')+' B':''].filter(Boolean).join(' · ');
+ if(e.code==='precheck_failed')box.append(document.createElement('br'),'Test HTTPS przed kopią nie powiódł się. Nie rozpoczęto zmian.'+(e.log?'':' Starsza wersja nie zapisała przyczyny. Sprawdź przekierowania, certyfikat i tekst w źródle strony.'));
+ if(e.log){
+ const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+ summary.textContent='Dziennik zadania #'+e.job;
+ pre.className='jobLog';pre.textContent=e.log;
+ details.append(summary,pre);box.append(details);
+ }
  if(e.issues?.length||e.code?.endsWith('_partial'))box.append(issueList(e.issues,true));
  return box;
 }
@@ -566,7 +573,7 @@ on($('host'),async()=>{
 let cursors=[0],appliedFilters=null,historySerial=0;
 const originLabel=a=>({operator:'Operator',scheduler:'Harmonogram'})[a]||a;
 const kindNames={backup:'Kopia',update:'Aktualizacja',inventory:'Sprawdzenie wersji',discover:'Skan',monitor:'Dodanie serwera',edit_host:'Edycja serwera',wordfence:'Wordfence',feed_schedule:'Harmonogram Wordfence',automation:'Plan',ssh_identity:'Klucz SSH',connect:'Połączenie',restore:'Odtworzenie',verify:'Weryfikacja'};
-const stepNames={...kindNames,queued:'Zlecenie',finish:'Koniec',expire:'Wygaśnięcie',translations:'Tłumaczenia',policy:'Zmiana zasad',profile:'Zmiana profilu',interval:'Zmiana odstępu'};
+const stepNames={...kindNames,queued:'Zlecenie',finish:'Koniec',expire:'Wygaśnięcie',schema:'Schemat bazy',translations:'Tłumaczenia',policy:'Zmiana zasad',profile:'Zmiana profilu',interval:'Zmiana odstępu'};
 const filterEl=k=>field('filters','hist'+k);
 function choicesFor(name,options){
  const input=filterEl(name),previous=input.value;
@@ -620,7 +627,7 @@ function validateSettings(data,update){
   try{url=new URL(data.health);}catch{}
   if(!url||url.protocol!=='https:'||url.port||url.username||url.password)throw Error('Wklej pełny adres publicznej strony, np. https://sklep.example/ bez loginu i numeru portu.');
   if(!data.marker.trim())throw Error('Wpisz tekst obecny na działającej stronie. Skopiuj np. stały fragment jej stopki z kodu HTML.');
-  if(!data.approved.some(c=>c!=='translations'))throw Error('W części „Co wolno aktualizować?” wybierz WordPress, wtyczkę lub motyw. Same tłumaczenia nie uruchomią zmian.');
+  if(data.selection!=='exclude'&&!data.approved.length)throw Error('Zaznacz przynajmniej jeden element do aktualizacji.');
   if(data.approved.length>100)throw Error('Wybierz maksymalnie 100 elementów.');
   if(data.approved.some(c=>!/^(core|translations|(plugin|theme):[a-z0-9][a-z0-9_-]{0,99})$/.test(c)))throw Error('Sprawdź ręcznie wpisane identyfikatory w części „Co wolno aktualizować?”. Możesz skorzystać z pól wyboru.');
 }
@@ -631,12 +638,14 @@ for(const action of ['backup','update']) {
     const update=action==='update';
     const data={site_id:selected.id,version:selected.version,request_id:crypto.randomUUID(),action,profile:f('profile'),recipient:f('recipient')};
     if(update){
+      data.selection=f('selection');
       data.health=f('health');
       data.marker=f('marker');
       data.approved=f('approved').split(',').map(s=>s.trim()).filter(Boolean);
     }
     validateSettings(data,update);
-    const task=update?'Aktualizacja dostępnych wydań ('+data.approved.join(', ')+') z pełną kopią przed zmianą':'Kopia ('+data.profile+')';
+    const task=update?scopeSummary(data)+' z pełną kopią przed zmianą':'Kopia ('+data.profile+')';
+    encodeScope(data);
     if(!confirm(task+' dla '+selected.host+' '+selected.path+'? Kopia obejmuje wszystkie tabele bazy. To rzeczywista operacja.'))return;
     button.disabled=true;
     try {
@@ -653,7 +662,26 @@ for(const action of ['backup','update']) {
 }
 let detailSite,checkTimer;
 const profileLabels={auto:'Automatycznie według rodzaju witryny',full:'Wszystkie pliki i baza',content:'Katalog wp-content i baza',uploads:'Przesłane media i baza','media-themes':'Media, motywy i baza',bedrock:'Bedrock · media i baza'};
+function scopeSummary(data){
+ return data.selection==='exclude'?'Wszystkie obecne i przyszłe elementy'+(data.approved.length?' poza '+data.approved.join(', '):' bez wyjątków'):'Tylko '+data.approved.join(', ');
+}
+function encodeScope(data){
+ if(data.selection==='exclude'){data.excluded=data.approved;data.approved=[];}
+}
+let currentMode,lists;
+field('policy','selection').addEventListener('input',()=>{
+ const f=field('policy','approved');
+ lists[currentMode]=f.value;
+ currentMode=field('policy','selection').value;
+ f.value=lists[currentMode]||'';
+ syncChoices();
+});
 function syncChoices(){
+ const exclude=currentMode==='exclude';
+ $('scopeHint').className=exclude?'exceptions':'';
+ $('scopeHint').textContent=exclude?'Zaznaczone elementy pomijamy razem z ich tłumaczeniami. Pusta lista oznacza aktualizację wszystkiego, także nowo dodanych wtyczek i motywów.':'Aktualizujemy tylko zaznaczone elementy. Nowe wtyczki i motywy wymagają dopisania. Opcja tłumaczeń obejmuje wszystkie pakiety językowe.';
+ $('bulkLabel').textContent=exclude?'Pomiń wszystkie widoczne':'Zaznacz wszystkie widoczne';
+ $('listLabel').textContent=(exclude?'Wyjątki':'Dozwolone elementy')+' oddzielone przecinkiem';
  const approved=field('policy','approved').value.split(',').map(v=>v.trim()).filter(Boolean);
  const inputs=[...$('choices').querySelectorAll('input')];
  for(const input of inputs)input.checked=approved.includes(input.dataset.component);
@@ -673,13 +701,14 @@ $('selectAll').addEventListener('input',()=>{
 });
 field('policy','approved').addEventListener('input',syncChoices);
 function componentChoices(s){
- const items=new Map([['core','WordPress · rdzeń']]);
+ currentMode=field('policy','selection').value;lists={};
+ const items=new Map([['core','WordPress · rdzeń i schemat bazy']]);
  for(const c of s.runtime?.components||[]){
    const id=c.type+':'+c.slug;
    if(/^(plugin|theme):[a-z0-9][a-z0-9_-]{0,99}$/.test(id))
      items.set(id,(c.type==='plugin'?'Wtyczka':'Motyw')+' · '+c.slug+' '+c.version+(c.available&&c.available!==c.version?' · dostępna '+c.available:''));
  }
- items.set('translations','Tłumaczenia wszystkich elementów po zmianie kodu');
+ items.set('translations','Tłumaczenia');
  $('choices').replaceChildren();
  $('manualComponents').open=false;
  for(const [id,title] of items){
@@ -693,7 +722,7 @@ function componentChoices(s){
    });
    label.append(input,' '+title);
    $('choices').append(label);
-   addTip(input,title,id==='translations'?guides.approved[1]:'Zaznacz, aby zezwolić na aktualizację tego elementu ('+id+'). Samo zaznaczenie niczego nie instaluje.');
+   addTip(input,title,id==='translations'?guides.approved[1]:'W trybie wyjątków zaznaczenie blokuje ten element, w trybie „Tylko zaznaczone” zezwala na jego aktualizację ('+id+'). Samo zaznaczenie niczego nie instaluje.');
  }
  syncChoices();
 }
@@ -772,7 +801,8 @@ async function plan(s,mode='plan') {
   f('night').checked=!!prev.night;
   for(const key of ['recipient','health','marker']) f(key).value=prev[key]||'';
   if(!f('health').value&&/^https:\/\//.test(s.home||''))f('health').value=s.home;
-  f('approved').value=(prev.approved||[]).join(', ');
+  f('selection').value=prev.selection==='exclude'||!prev.approved?.length?'exclude':'include';
+  f('approved').value=((f('selection').value==='exclude'?prev.excluded:prev.approved)||[]).join(', ');
   componentChoices(s);
   selected=s;
   $('site').textContent=(s.home||s.path)+' · '+s.layout;
@@ -801,7 +831,8 @@ on($('policy'),async()=>{
   data.version=selected.version;
   for(const key of ['recipient','health','marker'])data[key]=data[key].trim();
   if(data.backup||data.update)validateSettings(data,data.update);
-  if((data.backup||data.update)&&!confirm('Zadania mogą ruszyć od razu. Kopia zawiera wszystkie tabele bazy. Potwierdzasz zakres i klucz age?'))return;
+  if((data.backup||data.update)&&!confirm((data.update?scopeSummary(data)+'. ':'')+'Zadania mogą ruszyć od razu. Kopia zawiera wszystkie tabele bazy. Potwierdzasz zakres i klucz age?'))return;
+  encodeScope(data);
   try{await api('automation',JSON.stringify(data));}
   catch(e){
     if(e.message==='API HTTP 409')throw Error('Witryna lub jej plan zmieniły się. Zapisz szkic i odśwież listę witryn przed ponownym otwarciem.');
@@ -1056,7 +1087,7 @@ async function openDraft(d){
     if(el.type==='checkbox') el.checked=v[el.name]==='on';
     else if(el.name!=='recipient'||v.recipient)el.value=v[el.name]??'';
   }
-  if(kind==='policy')syncChoices();
+  if(kind==='policy'){field('policy','selection').value=v.selection||'include';componentChoices(selected);}
   if(kind==='host')keyBox.dispatchEvent(new Event('input'));
   $(kind+'State').textContent='Otwarty szkic · bez aktywacji';
 }
@@ -1123,7 +1154,8 @@ const guides={
  update:['Automatyczne aktualizacje','Zaznacz tylko dla klasycznego WordPressa. Po zapisie WP Fleet sprawdza poprawki bezpieczeństwa dla wybranych elementów. Wymaga klucza kopii i testu strony.'],
  health:['Adres strony do sprawdzenia','Końcowy adres HTTPS to adres widoczny po zakończeniu przekierowań. Skopiuj go z okna prywatnego, np. https://sklep.example/. Strona musi odpowiedzieć kodem 200 bez logowania i przekierowań.'],
  marker:['Tekst kontrolny strony','Dawniej „Oczekiwany fragment strony”. Podaj dosłowny, niezmienny tekst z kodu HTML, np. nazwę sklepu ze stopki. Wielkość liter ma znaczenie. Gdy go zabraknie przed aktualizacją, zmiany nie ruszą.'],
- approved:['Elementy do aktualizacji','Dawniej „Zatwierdzone komponenty”. Wybierz rdzeń WordPressa, poszczególne wtyczki lub motywy. Możesz też wpisać identyfikatory, np. core, plugin:akismet, theme:twentytwentyfive. translations dodaje wszystkie tłumaczenia po zmianie kodu.'],
+ selection:['Zakres aktualizacji','W trybie wyjątków pozostaw listę pustą, aby aktualizować wszystko. Zaznacz np. motyw, którego nie chcesz zmieniać. W drugim trybie zaznaczasz wyłącznie dozwolone elementy. Zapisujesz tylko aktywną listę.'],
+ approved:['Lista elementów','Wpisz identyfikatory po przecinku, np. core, plugin:akismet, theme:twentytwentyfive, translations. W trybie wyjątków te elementy zostaną pominięte. Rdzeń obejmuje również schemat bazy. Tłumaczenia mogą być aktualizowane samodzielnie przy ręcznej lub nocnej aktualizacji.'],
  night:['Zwykłe wydania nocą','Zaznaczenie pozwala instalować także wydania bez potwierdzenia w indeksie Wordfence. Dotyczy wyłącznie dozwolonych elementów między północą a 05:00 czasu UTC.']
 };
 const glossary=[

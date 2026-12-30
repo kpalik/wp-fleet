@@ -8,7 +8,7 @@ from recovery import cipher
 FIELDS={
     "config":set("server version title editClient editArgv editMetadata directories".split()),
     "host":set("address port login client host_key identity roots argv read_metadata install installed".split()),
-    "policy":set("night profile backup update backup_hours recipient health marker approved site version title".split())
+    "policy":set("night profile backup update backup_hours recipient health marker approved selection site version title".split())
 }
 
 

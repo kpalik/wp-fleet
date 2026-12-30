@@ -81,7 +81,7 @@ def mock(method,path,*args):
     if path.startswith("history-page?"):
         queries.append(path)
         first="before=0&" in path
-        return dict(more=first,rows=[dict(id=i,at=1798502400-i*600,actor="scheduler",step="discover",host="scan.example",result="ok",code="HOST_1_ok") for i in (range(60,30,-1) if first else [30])])
+        return dict(more=first,rows=[dict(id=i,job=i,log="GET HTTPS · HTTP 301 <test>" if i==60 else None,at=1798502400-i*600,actor="scheduler",step="discover",host="scan.example",result="ok",code="HOST_1_ok") for i in (range(60,30,-1) if first else [30])])
     if path=="manual" and method=="POST":
         manual.append(json.loads(args[0]))
         return {"id":25}
@@ -216,6 +216,8 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         assert len(sync)==1 and "Połączenie udane" in js("return document.body.innerText")
         print("PASS available updates and manual feed with explicit confirmation, 429 and success")
         click("[data-tab=history]")
+        click("#history details summary")
+        assert "HTTP 301 <test>" in js("return document.querySelector('#history pre').textContent")
         assert "scan.example" in js("return document.body.innerText")
         click("#older")
         assert js("return document.querySelectorAll('#history tr').length")==2 and "before=31&" in queries[-1]
@@ -236,7 +238,10 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
             if action=="update":
                 assert js("return field('policy','health').value")=="https://pracownia.example"
                 click("#choices .fieldWrap:nth-child(2) input")
-                assert js("return field('policy','approved').value")=="plugin:fixture"
+                assert js("return field('policy','selection').value")=="exclude"
+                for mode,expected in [('include',''),('exclude','plugin:fixture')]:
+                    js("const f=field('policy','selection');f.value='"+mode+"';f.dispatchEvent(new Event('input',{bubbles:true}))")
+                    assert js("return field('policy','approved').value")==expected
                 assert js("return $('selectAll').indeterminate")
                 click("#selectAll")
                 assert js("return document.querySelectorAll('#choices input:checked').length")==4
@@ -245,7 +250,7 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
                 click("#choices .fieldWrap:nth-child(2) input")
                 click("#choices .question")
                 assert js("return document.querySelector('#choices .tip').offsetHeight>0")
-                js("field('policy','health').closest('.fieldWrap').scrollIntoView()")
+                js("field('policy','selection').closest('.fieldWrap').scrollIntoView()")
                 Path("/src/preview/plan.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
             if action=="backup":
                 click("#ageCreate")
@@ -253,6 +258,7 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
             assert js("return field('policy','recipient').value")==local["recipient"]
             js("field('policy','health').value='https://demo.example';field('policy','marker').value='test';field('policy','approved').value='core'")
             click("#"+action+"Now")
+            if action=="update":assert manual[-1]["excluded"]==["core"] and manual[-1]["approved"]==[]
             assert manual[-1]["action"]==action and "#25" in js("return document.body.innerText")
         flags["severity"]="pending"
         time.sleep(4.5)

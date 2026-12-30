@@ -140,7 +140,15 @@ Po wybraniu **Generuj Ed25519** klucz prywatny zostaje na VPS w SQLCipher. Klien
 
 ## Wybór komponentów
 
-W planie i przy jednorazowej aktualizacji **Zaznacz wszystkie** obejmuje aktualnie widoczne pozycje, łącznie z tłumaczeniami. Kolejne kliknięcie usuwa zaznaczenie. Kreska oznacza częściowy wybór. Własne identyfikatory spoza listy pozostają w polu ręcznej edycji. Nadal obowiązuje limit 100 elementów. Nowo zainstalowane wtyczki wymagają oddzielnej zgody.
+Otwórz **Witryny → Edytuj plan → Zakres aktualizacji**. Przy nowym planie i jednorazowej aktualizacji bez planu obowiązuje opcja **Wszystkie obecne i przyszłe elementy z wyjątkiem zaznaczonych**. Pozostaw puste pola wyboru, aby objąć wszystko. Jeśli np. motyw klienta zawiera własne zmiany, zaznacz go jako wyjątek. Wyjątek działa po ponownej instalacji pod tym samym identyfikatorem. **Pomiń wszystkie widoczne** nadal pozwala na przyszłe elementy. Aby zatrzymać automatyczne aktualizacje, wyłącz je w planie.
+
+W dotychczasowym planie **Tylko zaznaczone elementy** nową wtyczkę trzeba dopisać. Zmień tryb, przejrzyj wyjątki i zapisz plan, aby objąć też przyszłe elementy. Listy są niezależne. Zapisujesz tylko aktywną. Ręczna lista pozwala podać również brakujące identyfikatory, np. `plugin:akismet`. Limit 100 dotyczy wpisów na liście.
+
+## Dziennik zadania
+
+W **Historii** odszukaj numer zadania i etap **Koniec**. Rozwiń **Dziennik zadania**. `exit 0` oznacza powodzenie polecenia. Sprawdź też wynik kontroli wersji i testu strony. `precheck_failed` zatrzymuje zadanie przed kopią i jakąkolwiek instalacją. Dla HTTP 301 lub 302 popraw adres końcowy. Dla 403 lub 429 sprawdź ograniczenia dla IP serwera. Przy HTTP 200 bez tekstu kontrolnego porównaj źródło HTML w prywatnym oknie, z uwzględnieniem spacji i encji. Przy błędzie po zmianach sprawdź stan witryny przed ponowieniem.
+
+Dziennik obejmuje rozpoznane komunikaty. Surowe wyjście SSH, HTML, SQL i argumenty logowania mogą zawierać dane klientów, więc nie są archiwizowane. Dla starszych zadań nie da się odzyskać pominiętych szczegółów.
 
 ## Poprawianie błędnej ścieżki
 

@@ -21,7 +21,36 @@ import (
 var requestRE = regexp.MustCompile("^[0-9a-f-]{36}$")
 var recipientRE = regexp.MustCompile("^age1[0-9a-z]{58}$")
 
+func validSelection(x db.Execution) bool {
+	list := x.Approved
+	switch x.Selection {
+	case "", "include":
+		if len(x.Excluded) != 0 {
+			return false
+		}
+	case "exclude":
+		if x.Excluded == nil || len(x.Approved) != 0 {
+			return false
+		}
+		list = x.Excluded
+	default:
+		return false
+	}
+	if len(list) > 100 {
+		return false
+	}
+	for _, n := range list {
+		if n != "core" && n != "translations" && !maintenance.Component.MatchString(n) {
+			return false
+		}
+	}
+	return true
+}
+
 func validExecution(x db.Execution, update bool) bool {
+	if !validSelection(x) {
+		return false
+	}
 	if !recipientRE.MatchString(x.Recipient) {
 		return false
 	}
@@ -29,13 +58,8 @@ func validExecution(x db.Execution, update bool) bool {
 		return true
 	}
 	u, e := url.Parse(x.Health)
-	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || strings.TrimSpace(x.Marker) == "" || len(x.Approved) == 0 {
+	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Port() != "" || strings.TrimSpace(x.Marker) == "" || (x.Selection != "exclude" && len(x.Approved) == 0) {
 		return false
-	}
-	for _, n := range x.Approved {
-		if n != "core" && n != "translations" && !maintenance.Component.MatchString(n) {
-			return false
-		}
 	}
 	return true
 }
@@ -100,18 +124,6 @@ func (a *api) engineAPI(w http.ResponseWriter, r *http.Request) {
 		if m.Action == "inventory" {
 			m.Execution = db.Execution{}
 			m.Profile = "auto"
-		}
-		if m.Action == "update" {
-			actionable := false
-			for _, component := range m.Approved {
-				if component != "translations" {
-					actionable = true
-				}
-			}
-			if !actionable {
-				w.WriteHeader(400)
-				return
-			}
 		}
 		id, e := a.store.Manual(m)
 		if errors.Is(e, db.ErrPolicy) {
@@ -281,6 +293,7 @@ func (a *api) engineLoop() {
 type connection func(context.Context, db.Monitor, []byte) (remoteCommand, func(), error)
 type checkFunc func(context.Context, string, string) error
 type job struct {
+	log       string
 	a         *api
 	s         *db.Store
 	w         db.Work
@@ -323,11 +336,13 @@ func (a *api) workOnce(connect connection, health checkFunc, volume backup.Volum
 	a.mu.Unlock()
 	j := job{a: a, s: s, w: w, ctx: ctx, volume: volume, health: health}
 	status, code := "failed", "ssh_error"
+	j.note("SSH · przygotowanie połączenia")
 	if j.event("connect", "start", "ssh") == nil {
 		command, cleanup, e := connect(ctx, w.Host, key)
 		if e == nil {
 			defer cleanup()
 			j.remote = command
+			j.note("SSH · przygotowano klucz i adres hosta")
 			status, code = j.execute()
 			if w.Action == "update" && (j.touched || code == "no_approved_changes" && w.Actor == "operator") {
 				if j.refreshInventory() != nil {
@@ -350,5 +365,6 @@ func (a *api) workOnce(connect connection, health checkFunc, volume backup.Volum
 	if j.uncertain {
 		status = "unknown"
 	}
-	_ = s.Finish(w, status, code)
+	j.note("Wynik · " + status + " · " + code)
+	_ = s.FinishLogged(w, status, code, j.log)
 }

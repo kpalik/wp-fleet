@@ -1,4 +1,4 @@
-# Automatyzacja 019
+# Automatyzacja 020
 
 Pracuj na odizolowanej kopii witryny. Migracja 009 wyłączyła starsze plany. Migracja 010 zachowuje ustawienia wersji 009. Zapis aktywnego planu może natychmiast zlecić pracę.
 
@@ -6,7 +6,7 @@ Pracuj na odizolowanej kopii witryny. Migracja 009 wyłączyła starsze plany. M
 2. Dodaj hosting, potwierdź jego klucz SSH i włącz metadane. Kolejka wymaga odczytu metadanych konkretnej witryny w ostatnim skanie z ostatnich dwóch godzin. Niepowodzenie na innej witrynie nie wstrzymuje jej pracy. Sprawdź katalog, właściciela, listę wtyczek i pochodzenie pakietów przed zgodą.
 3. W **Witryny → Edytuj plan** wybierz **Wygeneruj domyślny klucz age** i zabezpiecz [kopię profilu](klient.md#domyślny-klucz-age). Możesz również podać publiczny klucz zewnętrzny. W tym przypadku samodzielnie zabezpiecz odpowiadający mu klucz prywatny.
 4. Opcjonalnie w zakładce **Wordfence** wklej klucz [Wordfence Intelligence v3](https://www.wordfence.com/help/wordfence-intelligence/v3-accessing-and-consuming-the-vulnerability-data-feed/) i wybierz **Zapisz klucz**. Serwer od 014 zapisze token w SQLCipher. Wybierz **Pobierz dane Wordfence teraz** lub ustaw [harmonogram](#harmonogram-wordfence). Licznik obejmuje cały indeks par komponent–wersja z poprawkami. Od 015 ostatni poprawny indeks jest przechowywany w SQLCipher bez terminu ważności. Po odblokowaniu jest wczytywany bez kontaktu z API. Błąd pobrania, w tym 429, pozostawia poprzednie dane. Usunięcie klucza z indeksem wymaga potwierdzenia. Po przejściu z 014 pobierz indeks raz po odnowieniu limitu. Poprzedni serwer zapisywał jedynie wynik i licznik. Bez indeksu automatyczne poprawki wymagające Wordfence są zablokowane. Po dobie panel ostrzega o wieku danych. Nowe poprawki trafią do indeksu dopiero przy udanym pobraniu. Nocny tryb zwykłych wydań, aktualizacje ręczne i kopie pozostają niezależne.
-5. W **Witryny → Edytuj plan** wybierz [profil](monitoring.md) i okres 24 lub 48 godzin. Bedrock umożliwia sprawdzanie i kopie. Klasyczny WP może mieć osobno aktywne aktualizacje. Wskaż końcowy URL HTTPS, stały fragment treści i wybrane komponenty, np. `plugin:akismet`, `theme:twentytwentyfive`, `core`. Opcja `translations` uruchamia aktualizacje tłumaczeń rdzenia, wszystkich wtyczek i motywów po zmianach kodu.
+5. W **Witryny → Edytuj plan** wybierz [profil](monitoring.md) i okres 24 lub 48 godzin. Bedrock umożliwia sprawdzanie i kopie. Klasyczny WP może mieć osobno aktywne aktualizacje. Wskaż końcowy URL HTTPS, stały fragment treści i [zakres zmian](klient.md#wybór-komponentów).
 6. Sprawdź **Kolejkę**. W razie statusu unknown wstrzymaj plan, zweryfikuj stan hosta i porównaj wersje z kopią. Wymagane jest ręczne rozstrzygnięcie poza panelem. Nie ma automatycznego rollbacku.
 
 ## Pierwsza próba bez harmonogramu
@@ -22,7 +22,12 @@ Sam skan wystarczy do wpisu w **Historii**. **Kolejka** pokazuje ostatnie 100 za
 
 - W oknie prywatnym otwórz stronę. Skopiuj końcowy adres HTTPS z paska przeglądarki. WP Fleet oczekuje odpowiedzi HTTP 200 bez przekierowania i logowania.
 - W źródle strony (Ctrl+U) wyszukaj np. stałą nazwę sklepu ze stopki. Skopiuj dokładny fragment, bez cudzysłowów. WP Fleet sprawdza pierwsze 4 MiB odpowiedzi bez wykonywania JavaScript. Sam tekst nie potwierdza działania koszyka czy formularzy.
-- Zaznacz elementy, które wolno zmieniać. Bez zaznaczenia nie są aktualizowane. Tłumaczenia to osobna zgoda obejmująca cały zestaw po aktualizacji kodu.
+
+## Zakres zmian
+
+- W nowym planie aktualizujemy domyślnie rdzeń, wtyczki, motywy i tłumaczenia. Podczas każdego wykonania WP-CLI odczytuje listę komponentów. Zaznaczony wyjątek obejmuje również pakiet językowy danego elementu. Możesz wyłączyć wszystkie tłumaczenia. W trybie listy zgód opcja tłumaczeń obejmuje wszystkie pakiety językowe.
+- Po aktualizacji rdzenia działa [wp core update-db](https://developer.wordpress.org/cli/commands/core/update-db/). Następnie wykonawca porównuje db_version z wersją wymaganą przez WordPress. W trybie ręcznym i nocnym zaległa migracja oraz dostępne tłumaczenia mogą uruchomić się samodzielnie po teście i kopii. Wykluczenie rdzenia wyłącza też migrację. Własne migracje wtyczek mogą wymagać osobnych czynności.
+- Zakres nie zmienia reguł bezpieczeństwa, godzin ani zgody na automatyczne aktualizacje. Mechanizm dotyczy działań WP Fleet. Inne mechanizmy WordPressa lub hostingu mogą wykonywać własne aktualizacje.
 
 ## Warunki i ograniczenia
 

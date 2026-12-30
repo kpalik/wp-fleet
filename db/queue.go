@@ -11,18 +11,30 @@ type Execution struct {
 	Recipient string   `json:"recipient"`
 	Health    string   `json:"health"`
 	Marker    string   `json:"marker"`
+	Selection string   `json:"selection,omitempty"`
+	Excluded  []string `json:"excluded"`
 	Approved  []string `json:"approved"`
 	Night     bool     `json:"night"`
 }
 
 func (s *Store) Execution(id int64) (json.RawMessage, error) {
-	q, e := s.scalar(fmt.Sprintf("SELECT json_object('recipient',recipient,'health',health_url,'marker',marker,'approved',json(approved),'night',json(CASE night WHEN 1 THEN 'true' ELSE 'false' END)) FROM execution WHERE site_id=%d", id))
+	q, e := s.scalar(fmt.Sprintf("SELECT json_object('recipient',recipient,'health',health_url,'marker',marker,'selection',selection,'excluded',json(excluded),'approved',json(approved),'night',json(CASE night WHEN 1 THEN 'true' ELSE 'false' END)) FROM execution WHERE site_id=%d", id))
 	if q == "" {
 		q = "{}"
 	}
 	return json.RawMessage(q), e
 }
 func (s *Store) Enable(id, version int64, b, u bool, profile string, hours int, x Execution) error {
+	if x.Selection == "" {
+		x.Selection = "include"
+	}
+	if x.Approved == nil {
+		x.Approved = []string{}
+	}
+	if x.Excluded == nil {
+		x.Excluded = []string{}
+	}
+	excluded, _ := json.Marshal(x.Excluded)
 	data, _ := json.Marshal(x.Approved)
 	night := 0
 	if x.Night {
@@ -38,10 +50,10 @@ func (s *Store) Enable(id, version int64, b, u bool, profile string, hours int, 
 		if x.Recipient == "" {
 			return ErrPolicy
 		}
-		return s.exec(fmt.Sprintf(`INSERT INTO execution(site_id,recipient,health_url,marker,approved,night) VALUES(%d,%s,%s,%s,%s,%d)
- ON CONFLICT(site_id) DO UPDATE SET recipient=excluded.recipient,health_url=excluded.health_url,marker=excluded.marker,approved=excluded.approved,night=excluded.night,security_due=0;
+		return s.exec(fmt.Sprintf(`INSERT INTO execution(site_id,recipient,health_url,marker,approved,night,selection,excluded) VALUES(%d,%s,%s,%s,%s,%d,%s,%s)
+ ON CONFLICT(site_id) DO UPDATE SET recipient=excluded.recipient,health_url=excluded.health_url,marker=excluded.marker,approved=excluded.approved,selection=excluded.selection,excluded=excluded.excluded,night=excluded.night,security_due=0;
  UPDATE sites SET policy_version=%d WHERE id=%d;
- UPDATE jobs SET status='cancelled',finished_at=unixepoch() WHERE site_id=%d AND status='queued' AND policy_version IS NOT NULL`, id, lit(x.Recipient), lit(x.Health), lit(x.Marker), lit(string(data)), night, version+1, id, id))
+ UPDATE jobs SET status='cancelled',finished_at=unixepoch() WHERE site_id=%d AND status='queued' AND policy_version IS NOT NULL`, id, lit(x.Recipient), lit(x.Health), lit(x.Marker), lit(string(data)), night, lit(x.Selection), lit(string(excluded)), version+1, id, id))
 	})
 }
 
@@ -83,7 +95,7 @@ func (s *Store) Claim() (Work, []byte, error) {
 		raw, err := s.scalar(`SELECT json_object('id',j.id,'site',j.site_id,'version',j.policy_version,'action',j.action,'actor',j.actor,
  'home',(SELECT home FROM site_details WHERE site_id=s.id),'layout',s.layout,'path',s.path,'wp',s.wp_path,'php',s.php_path,'launcher',s.launcher,'profile',CASE j.action WHEN 'update' THEN 'full' ELSE x.profile END,
  'host',json_object('id',h.id,'address',h.address,'port',h.port,'login',h.login,'host_key',h.host_key),
- 'recipient',x.recipient,'health',x.health_url,'marker',x.marker,'approved',json(x.approved),'night',json(CASE x.night WHEN 1 THEN 'true' ELSE 'false' END))
+ 'recipient',x.recipient,'health',x.health_url,'marker',x.marker,'selection',x.selection,'excluded',json(x.excluded),'approved',json(x.approved),'night',json(CASE x.night WHEN 1 THEN 'true' ELSE 'false' END))
  FROM jobs j JOIN sites s ON j.site_id=s.id JOIN hosts h ON s.host_id=h.id JOIN run_settings x ON x.job_id=j.id
  JOIN eligible_actions e ON e.site_id=s.id AND e.policy_version=j.policy_version
  JOIN site_check c ON c.site_id=s.id AND c.reason='ready'
@@ -110,7 +122,8 @@ func (s *Store) StillAllowed(w Work) bool {
 func (s *Store) Event(w Work, step, outcome, code string) error {
 	return s.exec(fmt.Sprintf("INSERT INTO events(job_id,at,actor,step,outcome,code) VALUES(%d,unixepoch(),(SELECT actor FROM jobs WHERE id=%[1]d),%[2]s,%[3]s,%[4]s)", w.ID, lit(step), lit(outcome), lit(code)))
 }
-func (s *Store) Finish(w Work, status, code string) error {
+func (s *Store) Finish(w Work, status, code string) error { return s.FinishLogged(w, status, code, "") }
+func (s *Store) FinishLogged(w Work, status, code, log string) error {
 	return s.transaction(func() error {
 		if err := s.Event(w, "finish", status, code); err != nil {
 			return err
@@ -120,7 +133,7 @@ func (s *Store) Finish(w Work, status, code string) error {
 				return err
 			}
 		}
-		return s.exec(fmt.Sprintf("UPDATE jobs SET status=%s,finished_at=unixepoch(),lease_until=NULL WHERE id=%d AND status='running'", lit(status), w.ID))
+		return s.exec(fmt.Sprintf("UPDATE jobs SET diagnostic=%s,status=%s,finished_at=unixepoch(),lease_until=NULL WHERE id=%d AND status='running'", lit(log), lit(status), w.ID))
 	})
 }
 func (s *Store) Backup(w Work, o backup.Object, scope string, paths []string) (int64, error) {
