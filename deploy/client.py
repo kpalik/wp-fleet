@@ -297,6 +297,8 @@ def handler(api, unlock, code, update=None, drafts=None, age=None):
                     value=api("POST","unlock",unlock(),api("POST","challenge")["challenge"])
                 elif action=="lock":
                     value=api("POST","lock")
+                elif action=="scan":
+                    value=api("POST","scan",body)
                 elif action=="generate":
                     value=api("POST","keys?scope=individual&mode=generate",b"")
                 elif action in ("add","automation","set-key","forget"):

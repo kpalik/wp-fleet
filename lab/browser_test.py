@@ -28,9 +28,19 @@ file_name="backup-pracownia.example-2026-12-29_01-08Z-z42.tar.gz.age"
 checksum="a"*64
 queries=[]
 flags={"severity":"critical"}
+scans=[]
 locked=True
 def mock(method,path,*args):
     global locked
+    if path.startswith("keys?"):return dict(ref="demo-ref",install="echo demo")
+    if path=="scan":
+        scans.append(json.loads(args[0]))
+        return dict(id=1)
+    if path=="hosts":
+        rows=demo(method,path,*args)
+        rows[0].update(state="pending" if not scans else "verified",result="pending" if not scans else "partial",issues=[dict(path="/srv/sites",reason="cd")] if scans else [],client="Demo",argv=["wp"],identity="demo-ref",read_metadata=True)
+        if len(scans)>1:rows[0]["roots"].append(scans[-1]["root"])
+        return rows
     if path.startswith("backups?"):
         return dict(folder=store,rows=[dict(id=i,job=i,home="https://pracownia.example",created=123456,bytes=1000000,object=name,profile="full",sha256=checksum) for i,name in enumerate([file_name,"b"*32+".tar.gz.age"],1)])
     if path=="wordfence":
@@ -190,6 +200,12 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
                 assert js("return field('policy','health').value")=="https://pracownia.example"
                 click("#choices .fieldWrap:nth-child(2) input")
                 assert js("return field('policy','approved').value")=="plugin:fixture"
+                assert js("return $('selectAll').indeterminate")
+                click("#selectAll")
+                assert js("return document.querySelectorAll('#choices input:checked').length")==4
+                click("#selectAll")
+                assert js("return field('policy','approved').value")==""
+                click("#choices .fieldWrap:nth-child(2) input")
                 click("#choices .question")
                 assert js("return document.querySelector('#choices .tip').offsetHeight>0")
                 js("field('policy','health').closest('.fieldWrap').scrollIntoView()")
@@ -219,10 +235,16 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         js("field('host','client').value='incomplete';field('host','client').dispatchEvent(new Event('input',{bubbles:true}))")
         time.sleep(1)
         assert len(saved)==3
+        click("#gen")
+        js("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})")
+        click("#copyInstall")
+        assert js("return window.copied")=="echo demo"
+        click("#installed")
         click("#newHost")
         click("#draftNav")
         click("#draftList tr:nth-child(4) button")
         assert js("return field('host','client').value")=="incomplete"
+        assert js("return field('host','identity').value==='demo-ref'&&$('installed').disabled&&$('install').textContent==='echo demo'")
         click("#draftNav")
         click("#draftList tr:nth-child(3) button")
         assert js("return field('policy','marker').value")=="partial plan"
@@ -256,6 +278,17 @@ with subprocess.Popen(["chromedriver","--port=9515"],stdout=subprocess.DEVNULL) 
         js("keyBox.value='sha256-ssh-ed25519@22:demo.example='+'00:'.repeat(31)+'00';keyBox.dispatchEvent(new Event('input'))")
         assert js("return !document.getElementById('verifyHost').hidden")
         print("PASS UI version check, upgrade, host key paste and fingerprint")
+        click("[data-tab=hosts]")
+        click("#hosts tr:nth-child(2) button")
+        click("#scanNow")
+        assert scans==[dict(id=1,root="")]
+        assert "Nie można wejść" in js("return $('hostIssues').textContent")
+        js("field('rootForm','extraRoot').value='/custom/wp/';$('server').scrollIntoView()")
+        click("#addRoot")
+        assert scans[-1]==dict(id=1,root="/custom/wp")
+        assert "/custom/wp" in js("return $('hostConfig').textContent")
+        Path("/src/preview/server.png").write_bytes(base64.b64decode(request("GET",path+"/screenshot")))
+        print("PASS SSH command, resume, select all, pending scan, diagnostic and extra path")
         click("#lock")
         assert js("return document.querySelector('#workspace').hidden")
         click("#unlock")

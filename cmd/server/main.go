@@ -29,6 +29,7 @@ const database = "/data/fleet.db"
 
 type api struct {
 	operations    sync.Mutex
+	scanning      int64
 	releases      maintenance.Releases
 	feedAt        int64
 	feedVersion   int
@@ -83,7 +84,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/history-page", "GET /v1/backups", "POST /v1/wordfence/sync", "GET /v1/history", "POST /v1/manual", "GET /v1/queue", "GET /v1/execution", "GET /v1/wordfence", "PUT /v1/wordfence", "DELETE /v1/wordfence":
 		a.engineAPI(w, r)
-	case "GET /v1/hosts", "POST /v1/hosts", "GET /v1/details":
+	case "POST /v1/scan", "GET /v1/hosts", "POST /v1/hosts", "GET /v1/details":
 		a.monitors(w, r)
 	case "POST /v1/keys":
 		a.keys(w, r)

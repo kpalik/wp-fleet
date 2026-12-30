@@ -45,3 +45,13 @@ dialog{max-width:min(94vw,560px);border:0;border-radius:16px;padding:30px;color:
 #filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;max-width:none;padding:18px;border-radius:12px;background:#eff4f8}
 #filters .fieldWrap{min-width:0;margin:0}#filters footer{grid-column:1/-1}#filters label{font-weight:600}#filters select,#filters input{background:white;font-weight:400;padding:8px}
 #history footer{margin-top:12px;align-items:center}#history td,#history th{padding:10px 8px;white-space:normal;overflow-wrap:anywhere}#history td:nth-child(4){max-width:245px}#history #pageNo{font-weight:600}
+#hostConfig{display:grid;grid-template-columns:minmax(130px,24%) 1fr;margin:18px 0 26px}
+#hostConfig dt,#hostConfig dd{margin:0;padding:9px 12px;border-bottom:1px solid #e4ebf2;overflow-wrap:anywhere;white-space:pre-wrap}
+#hostConfig dt{background:#eff4f8;font-weight:600}
+#hostIssues ul:not(:empty),#history td ul{white-space:normal;overflow-wrap:anywhere;padding:12px 12px 12px 30px;background:#fff2da;border-radius:8px;color:#764208;min-width:260px}
+#hostIssues ul:empty{display:none}#hostTitle{margin-top:20px;overflow-wrap:anywhere}
+#keyStep,#bulk{background:#e5f3f1;border-radius:10px;padding:12px 16px;margin-top:12px}
+#keyStep pre{background:#fff;padding:14px;border-radius:6px;user-select:all}
+#keyStep svg{vertical-align:middle}#keyStep footer,#bulk .fieldWrap{margin:0}
+#bulk{font-weight:650}#selectedCount{color:#09695e;margin-left:12px}
+#bulk input,#choices input{accent-color:#09695e;width:16px;height:16px;vertical-align:middle}

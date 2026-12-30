@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory() as folder:
     profile=Path(folder)
     secret=b'test-only-password'
     save=drafts.storage(profile,secret)
-    data=dict(id="a"*36,kind="host",values=dict(client="private marker",address=""))
+    data=dict(id="a"*36,kind="host",values=dict(client="private marker",address="",identity="demo-ref",install="echo demo",installed="yes"))
     save("save-draft",json.dumps(data))
     assert b"private marker" not in (profile/"drafts.bin").read_bytes()
     restored=drafts.storage(profile,secret)

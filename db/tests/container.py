@@ -117,6 +117,12 @@ with tempfile.TemporaryDirectory() as tmp:
         for _ in range(2):
             subprocess.run(["sh","-ec",new["install"]],env=dict(os.environ,HOME=str(tmp_home)),check=True)
         assert (tmp_home/".ssh/authorized_keys").read_text().count(new["public_key"])==1
+        host=dict(client="Lab",address="demo.invalid",port=22,login="demo",host_key=new["public_key"],identity=new["ref"],roots=["/home/demo"],argv=["wp"])
+        hid=call("hosts",202,data=json.dumps(host).encode())["id"]
+        call("scan",400,data=json.dumps(dict(id=hid,root="/home/../tmp")).encode())
+        call("scan",202,data=json.dumps(dict(id=hid,root="/other/wp")).encode())
+        assert sorted(call("hosts",200)[0]["roots"])==["/home/demo","/other/wp"]
+        print("PASS manual discovery and additional root")
         call("storage", 503)
         marker = Path("backup/.wp-fleet-volume")
         marker.write_text("demo\n")

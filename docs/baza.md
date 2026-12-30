@@ -1,5 +1,7 @@
 # Baza operacyjna
 
+[012](../db/migrations/012_scan.sql) w wersji 018 dodaje scan_reports. Jeden zakończony skan ma raport powiązany z jego zdarzeniem. Pole issues zawiera tablicę obiektów path i reason. Pusta lista oznacza brak szczegółowych problemów. Starsze wpisy nie mają raportu. Indeks po host_id i event_id służy do odczytu ostatniego wyniku. Wartość 0 w host_monitor.next_check oznacza ręczne zlecenie oczekujące na wykonanie.
+
 [011](../db/migrations/011_index.sql) w wersji 015 dodaje pojedynczy rekord wordfence_index. BLOB zawiera indeks par komponent–wersja z metadanymi CVE i CVSS w JSON. Nowy indeks i status sukcesu zapisywane są w jednej transakcji. Data i licznik indeksu są niezależne od ostatniej próby. Zmiana klucza zachowuje indeks, usunięcie czyści obie tabele. Wyzwalacz dopuszcza ręczne zadanie inventory z wersją polityki.
 
 Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już pobieraniem. Klucz prywatny age znajduje się w zaszyfrowanym profilu operatora poza SQLCipher.
@@ -16,6 +18,13 @@ Wydanie 014 zachowuje schemat 010. Pole wordfence.next_check nie steruje już po
 
 ```mermaid
 erDiagram
+  events ||--o| scan_reports : diagnostyka
+  hosts ||--o{ scan_reports : wyniki
+  scan_reports {
+    INTEGER event_id PK,FK
+    INTEGER host_id FK
+    TEXT issues
+  }
   sites ||--o| execution : ustawienia
   wordfence_index {
     INTEGER id PK

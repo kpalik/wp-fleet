@@ -133,3 +133,11 @@ Kreator nie nadpisuje istniejących danych. Jeśli masz już inny profil na tym 
 ## Historia operacji
 
 W [Historii](../preview/history.png) domyślnie zobaczysz 30 najnowszych zdarzeń. Wybierz dowolne połączenie dat, serwera, witryny, rodzaju i etapu. Obie daty obejmują całe dni według zegara komputera. Kliknij **Zastosuj filtry**. **Następna** prowadzi do starszych wyników, **Poprzednia** do nowszych. **Wyczyść filtry** przywraca pełną listę. Filtry działają na całej historii zapisanej na VPS. Wymagają aktualizacji serwera do wydania 017.
+
+## Klucz SSH i przerwanie konfiguracji
+
+Po wybraniu **Generuj Ed25519** klucz prywatny zostaje na VPS w SQLCipher. Klient od razu zapisuje identyfikator i komendę z publiczną częścią w szyfrowanym szkicu profilu. **Kopiuj** pobiera samą komendę. Uruchom ją w terminalu na docelowym koncie SSH. Kliknij **Wykonano na serwerze**. To potwierdzenie operatora. Po ponownym uruchomieniu klienta z tym samym profilem wybierz **Szkice → Dokończ**. Nie generuj nowego klucza. Zmiana adresu, portu lub loginu usuwa potwierdzenie. Dopiero **Zapisz i zleć skan** rejestruje serwer i zleca test SSH.
+
+## Wybór komponentów
+
+W planie i przy jednorazowej aktualizacji **Zaznacz wszystkie** obejmuje aktualnie widoczne pozycje, łącznie z tłumaczeniami. Kolejne kliknięcie usuwa zaznaczenie. Kreska oznacza częściowy wybór. Własne identyfikatory spoza listy pozostają w polu ręcznej edycji. Nadal obowiązuje limit 100 elementów. Nowo zainstalowane wtyczki wymagają oddzielnej zgody.

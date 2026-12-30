@@ -51,3 +51,11 @@ CVE to identyfikator. [CVSS](https://www.first.org/cvss/v3.1/specification-docum
 Przed działaniem sprawdzić bieżącą wersję i stan HTTP, wykonać oraz zweryfikować pełną kopię. Nawet przy wyłączonej kopii cyklicznej aktualizacja jej wymaga. Kontrolować po każdym etapie działanie witryny przez HTTPS i oczekiwany znacznik treści. Po błędzie przerwać kolejne kroki. Aktualizować wyłącznie zatwierdzone pakiety. Kolejność to rdzeń, wtyczki, motywy i tłumaczenia dla tych grup. Kopia regularna co 24 lub 48 h. Zapisany interwał przeglądu aktualizacji to 4 h, oddzielnie od godzinnego monitoringu i ścieżki bezpieczeństwa.
 
 **Obecny zakres.** Powyższa tabela to polityka docelowa. Wersja 009 stosuje [dopasowanie konkretnych wydań](automatyzacja.md). Nie obsługuje jeszcze powiadomień ani priorytetów według CVSS.
+
+## Skan na żądanie i diagnostyka (018)
+
+Wybierz **Serwery → Szczegóły → Skanuj teraz**. Przycisk działa także przy pending. Ręczne zlecenie ma pierwszeństwo przed terminami automatycznymi. Pracownik sprawdza zlecenia co 10 sekund i czeka na zakończenie trwających operacji. Panel odświeża wynik oczekującego skanu co 4 sekundy w widoku serwerów i szczegółach.
+
+W polu **Dodatkowy katalog WordPressa** wklej wynik polecenia `pwd -P` z katalogu witryny. Dla Bedrock wskaż katalog projektu zawierający composer.json. Kliknij **Dodaj katalog i skanuj**. Zapisany katalog pozostaje w kolejnych skanach. Limit to 12 różnych katalogów na konto. Pracownik przeszukuje wszystkie i pomija powtórzenia tej samej instalacji. Odczyt metadanych korzysta z uprawnień WP-CLI nadanych dla konta. Dodawaj wyłącznie zaufane lokalizacje. Plan kopii i aktualizacji wybierasz oddzielnie.
+
+Wynik partial oznacza, że test SSH się udał, lecz skan nie był pełny. Otwórz **Historię** albo [szczegóły serwera](../preview/server.png). Sprawdź wskazany katalog, fizyczną ścieżkę, dostępność polecenia find, PHP i WP-CLI lub odczyt konkretnej opcji WordPressa. Pokazujemy do 12 problemów oraz informację o przekroczeniu limitu. Surowe komunikaty procesów mogą zawierać dane klientów, więc zapisujemy tylko ścieżki i ustalone kody diagnostyczne. Dla zdarzeń sprzed 018 wykonaj nowy skan. Częściowy skan nie oznacza pominiętych witryn jako zaginionych.

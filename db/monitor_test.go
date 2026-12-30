@@ -24,12 +24,24 @@ func TestMonitorRoundtrip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if s.RequestScan(id, "/../bad") == nil || s.RequestScan(id, "/custom/wp") != nil || s.RequestScan(id, "/custom/wp") != nil {
+		t.Fatal("request")
+	}
 	got, secret, e := s.NextMonitor()
-	if e != nil || got.ID != id || !bytes.Equal(secret, k) || len(got.Roots) != 1 || !got.Metadata {
+	if e != nil || got.ID != id || !bytes.Equal(secret, k) || len(got.Roots) != 2 || !got.Manual || !got.Metadata {
 		t.Fatal(got, e)
 	}
 	if again, _, _ := s.NextMonitor(); again.ID != 0 {
 		t.Fatal("too soon")
+	}
+	if e = s.FinishScan(got, nil, "partial", []ScanIssue{{Path: "/custom/wp", Reason: "cd"}}); e != nil {
+		t.Fatal(e)
+	}
+	for _, get := range []func() (json.RawMessage, error){func() (json.RawMessage, error) { return s.Hosts(id) }, func() (json.RawMessage, error) { return s.History(0) }} {
+		raw, err := get()
+		if err != nil || !bytes.Contains(raw, []byte(`"reason":"cd"`)) || bytes.Contains(raw, k) {
+			t.Fatal(string(raw), err)
+		}
 	}
 	site := inventory.Site{Layout: "classic", Path: "/var/www/a", WP: "/bin/wp", PHP: "/bin/php", Launcher: "direct", Version: "test", Uploads: "/var/www/a/wp-content/uploads", Details: &inventory.Details{Title: "O'Brian", Home: "https://demo.invalid", Runtime: json.RawMessage(`{"php_cli":"8.3"}`), Admins: []inventory.Admin{{ID: "1", Login: "test"}}}}
 	if e = s.RecordScan(id, []inventory.Site{site}, "ok"); e != nil {

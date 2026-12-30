@@ -69,7 +69,7 @@ func Find(run Run, root string) ([]Site, error) {
 	if !ValidRoot(root) {
 		return nil, errors.New("invalid root")
 	}
-	result, err := run("cd " + quote(root) + " && test \"$(pwd -P)\" = " + quote(root) + " && find . -maxdepth 9 \\( -name wp-content -o -name vendor -o -name node_modules -o -name .git -o -name uploads \\) -prune -o -type f \\( -name wp-load.php -o -name wp-config.php -o -name version.php -o -name index.php -o -name application.php -o -name composer.json \\) -print0")
+	result, err := run("cd " + quote(root) + " || exit 41; test \"$(pwd -P)\" = " + quote(root) + " || exit 42; find . -maxdepth 9 \\( -name wp-content -o -name vendor -o -name node_modules -o -name .git -o -name uploads \\) -prune -o -type f \\( -name wp-load.php -o -name wp-config.php -o -name version.php -o -name index.php -o -name application.php -o -name composer.json \\) -print0")
 	if err != nil {
 		return nil, err
 	}
@@ -138,10 +138,10 @@ func Read(run Run, site *Site, argv []string) error {
 	}
 	var err error
 	if site.WP, err = resolve(wp); err != nil {
-		return err
+		return errors.New("wp_missing")
 	}
 	if site.PHP, err = resolve(php); err != nil {
-		return err
+		return errors.New("php_missing")
 	}
 	launcher := quote(site.WP)
 	site.Launcher = "direct"
@@ -155,7 +155,7 @@ func Read(run Run, site *Site, argv []string) error {
 	}
 	prefix := "cd " + quote(site.Path) + " && " + launcher + " --path=" + quote(core) + " --skip-plugins --skip-themes --no-color "
 	data := &Details{}
-	for _, f := range []struct {
+	for i, f := range []struct {
 		cmd  string
 		dest any
 	}{
@@ -166,8 +166,12 @@ func Read(run Run, site *Site, argv []string) error {
 		{"user list --role=administrator --fields=ID,user_login,user_email --format=json", &data.Admins},
 	} {
 		b, e := run(prefix + f.cmd)
-		if e != nil || json.Unmarshal(b, f.dest) != nil {
-			return errors.New("metadata unavailable")
+		step := []string{"home", "siteurl", "blogname", "admin_email", "admins"}[i]
+		if e != nil {
+			return errors.New("wp_" + step)
+		}
+		if json.Unmarshal(b, f.dest) != nil {
+			return errors.New("json_" + step)
 		}
 	}
 	v, e := run(prefix + "core version")

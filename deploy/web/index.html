@@ -16,6 +16,16 @@
 <div id="workspace" hidden>
 <nav><button data-tab="sites">Witryny<span hidden role="img" id="updateDot"></span></button><button data-tab="hosts">Serwery</button><button data-tab="archives">Kopie</button><button data-tab="queue">Kolejka</button><button data-tab="history">Historia</button><button data-tab="wordfence">Wordfence</button><button data-tab="draftList" id="draftNav">Szkice</button><button data-tab="add">+ Dodaj serwer</button><button data-tab="help">Pomoc</button></nav>
 <section id="sites"><h1>Witryny</h1><div></div><p>* Dane niepełne lub starsze. Kliknij status aktualizacji, aby zobaczyć wersje. Czerwony oznacza dostępną wersję z poprawką o CVSS od 9,0 w zapisanym indeksie Wordfence. Żółty oznacza pozostałe aktualizacje, także te bez oceny.</p></section>
+<section hidden id="server">
+<button class="secondary" id="backHosts">← Serwery</button>
+<h1 id="hostTitle"></h1>
+<footer><button id="scanNow">Skanuj teraz</button><span id="hostResult"></span></footer>
+<p id="scanNote" role="status"></p><aside id="hostIssues"></aside>
+<dl id="hostConfig"></dl>
+<form id="rootForm"><label>Dodatkowy katalog WordPressa<input name="extraRoot" required placeholder="/home/login/sklep/public_html"></label>
+<p class="hint">W katalogu strony wykonaj <code>pwd -P</code>. Dla Bedrock wybierz katalog projektu z composer.json. Zachowamy dotychczasowe katalogi. Skan może uruchomić kod WordPressa przy włączonym odczycie metadanych.</p>
+<button id="addRoot">Dodaj katalog i skanuj</button></form>
+<h2>Witryny na serwerze</h2><div></div></section>
 <section hidden id="hosts"><h1>Serwery</h1><div></div></section>
 <section hidden id="archives"><button id="archiveBack" class="secondary" hidden>Wróć do witryny</button>
 <h1>Kopie zapasowe</h1><p id="archiveScope"></p>
@@ -90,7 +100,10 @@
 <footer><button id="rejectHost" type="button" autofocus>Odrzuć</button><button id="approveHost" type="button">Zaufaj temu kluczowi</button></footer>
 </dialog>
 <label>Tożsamość SSH<input name="identity" required placeholder="Wygeneruj klucz lub wpisz default"></label>
-<button type="button" id="gen">Generuj Ed25519</button><pre id="install"></pre>
+<button type="button" id="gen">Generuj Ed25519</button><aside hidden id="keyStep">
+<footer><b>Wykonaj na koncie SSH hostingu</b><button type="button" class="secondary" id="copyInstall" title="Kopiuj komendę do schowka"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V3H3v13h2"/></svg> Kopiuj</button></footer>
+<pre id="install"></pre><button type="button" id="installed">Wykonano na serwerze</button>
+<p id="keyNote" role="status"></p></aside>
 <label>Katalogi do wyszukania WordPressa<input name="roots" required aria-describedby="rootsHelp" placeholder="/home/login/domains|/home/login/apps"></label>
 <div id="rootsHelp">Na hostingu z WordPressem wejdź do katalogu strony lub folderu ze stronami i wykonaj <code>pwd -P</code>. Wklej wynik. Kilka katalogów oddziel znakiem <b>|</b>.
 <details><summary>Jak wybrać katalog?</summary>
@@ -121,7 +134,7 @@
 <p id="markerInfo" class="hint">Skopiuj stały fragment tekstu, np. „Dostawa i zwroty” z menu lub stopki, bez cudzysłowów. Sprawdź w źródle strony (Ctrl+U, potem Ctrl+F), czy występuje dokładnie w tej postaci. WP Fleet szuka go przed zmianami i po nich. Unikaj dat, cen i treści wczytywanych później przez JavaScript.</p>
 <h2>Co wolno aktualizować?</h2>
 <p class="hint">Zaznacz dozwolone elementy. Pozostałe pozostaną bez zmian. Tłumaczenia można dołączyć do aktualizacji kodu. Wtedy obejmą cały WordPress, wszystkie wtyczki i motywy.</p>
-<div id="choices"></div>
+<aside id="bulk"><label><input id="selectAll" type="checkbox"> Zaznacz wszystkie <span id="selectedCount"></span></label></aside><div id="choices"></div>
 <details id="manualComponents"><summary>Lista identyfikatorów do ręcznej edycji</summary>
 <label>Dozwolone elementy oddzielone przecinkiem<input name="approved" placeholder="core, plugin:akismet, translations"></label></details>
 <div class="schedule"><label><input type="checkbox" name="night"> Zezwalaj też na zwykłe aktualizacje między 00:00 a 05:00 UTC</label></div>

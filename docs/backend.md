@@ -8,7 +8,8 @@ Pilot 009 używa [instalatora](instalacja.md) i nie wymaga Compose. Poniższe r�
 | GET /v1/hosting?hostname=... | Podpowiedź SSH i WP-CLI. |
 | GET /v1/profiles | Profile katalogów. |
 | POST /v1/hosts | Rejestracja i zlecenie skanu. Pola client, address, login, port, host_key, identity, roots, argv, read_metadata. |
-| GET /v1/hosts | Stan i terminy skanów. |
+| GET /v1/hosts | Konfiguracja, publiczny klucz hosta, identyfikator tożsamości SSH, stan, scanning, terminy i issues ostatniego zakończonego skanu. |
+| POST /v1/scan | JSON z id serwera i opcjonalnym root. Kod 202 potwierdza zlecenie. Kod 400 oznacza błędne dane, 409 m.in. skan w toku, blokadę konta, zadanie unknown lub przekroczenie 12 katalogów. |
 | GET /v1/sites oraz GET /v1/details?id=... | Lista i szczegóły. |
 | PUT /v1/automation | site_id, version, backup, update, profile, backup_hours. Kod 409 przy konflikcie wersji lub braku uprawnień profilu. |
 

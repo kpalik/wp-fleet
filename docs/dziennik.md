@@ -107,3 +107,9 @@ Kolejne wpisy powinny zawierać datę, cel, decyzję z uzasadnieniem, zmienione 
 - Tabela wersji, kolory witryn i kropka menu korzystają z lokalnego indeksu Wordfence oraz danych WordPressa. Po zmianach pracownik odświeża dane przed zakończeniem zadania.
 - Dodano stronicowanie i filtry po stronie SQL. Bez migracji bazy.
 - W Docker Sandbox przeszły testy Go, go vet, SQLite, API mTLS, automatycznej i ręcznej aktualizacji WordPressa przez SSH, odtworzenia kopii oraz przejścia klienta 013 → 017. Chromium na danych demonstracyjnych potwierdził zmianę oznaczeń, tabelę, filtry i stronicowanie. Nie wykonywano operacji na witrynach klientów.
+
+## 018 · Rejestracja i inwentaryzacja serwera
+
+- Dodano kopiowanie komendy SSH, potwierdzanie wykonania oraz wznawianie szkicu z istniejącą tożsamością. Zbiorczy wybór komponentów działa w planie i jednorazowej aktualizacji.
+- Szczegóły serwera pokazują konfigurację i wyniki. Operator może dopisać katalog i zlecić skan. Migracja 012 dodaje diagnostykę w historii.
+- W Docker Sandbox przeszły testy Go, go vet, SQL, mTLS, klienta 013 → 018, Chromium na danych demonstracyjnych z atrapą schowka oraz inwentaryzacja, aktualizacja i odtworzenie testowego WordPressa przez SSH. Nie wykonywano operacji na rzeczywistych hostingach.

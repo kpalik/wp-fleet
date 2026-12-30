@@ -72,7 +72,28 @@ func (a *api) monitors(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch r.Method + " " + r.URL.Path {
 	case "GET /v1/hosts":
-		raw, err = a.store.Hosts()
+		raw, err = a.store.Hosts(a.scanning)
+	case "POST /v1/scan":
+		var req struct {
+			ID   int64  `json:"id"`
+			Root string `json:"root"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || req.ID <= 0 || req.Root != "" && !inventory.ValidRoot(req.Root) {
+			w.WriteHeader(400)
+			return
+		}
+		if a.scanning == req.ID {
+			w.WriteHeader(409)
+			return
+		}
+		err = a.store.RequestScan(req.ID, req.Root)
+		if err == nil {
+			w.WriteHeader(202)
+			json.NewEncoder(w).Encode(map[string]int64{"id": req.ID})
+			return
+		}
 	case "GET /v1/details":
 		id, e := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
 		if e != nil || id <= 0 {
@@ -125,6 +146,9 @@ func (a *api) monitorOnce() {
 		return
 	}
 	m, secret, err := s.NextMonitor()
+	if err == nil {
+		a.scanning = m.ID
+	}
 	expiry := a.expires
 	session := a.session
 	a.mu.Unlock()
@@ -134,12 +158,13 @@ func (a *api) monitorOnce() {
 	}
 	ctx, cancel := context.WithDeadline(session, minTime(expiry, time.Now().Add(4*time.Minute)))
 	defer cancel()
-	items, status := collect(ctx, m, secret)
+	items, status, issues := collect(ctx, m, secret)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.scanning = 0
 	if a.store == s && time.Now().Before(expiry) {
-		if err := s.RecordScan(m.ID, items, status); err != nil {
-			_ = s.RecordScan(m.ID, nil, "error")
+		if err := s.FinishScan(m, items, status, issues); err != nil {
+			_ = s.FinishScan(m, nil, "error", []db.ScanIssue{{Reason: "save"}})
 		}
 	}
 }
@@ -150,15 +175,15 @@ func minTime(a, b time.Time) time.Time {
 	return b
 }
 
-func collect(ctx context.Context, m db.Monitor, secret []byte) ([]inventory.Site, string) {
+func collect(ctx context.Context, m db.Monitor, secret []byte) ([]inventory.Site, string, []db.ScanIssue) {
 	command, cleanup, err := openSSH(ctx, m, secret)
 	if err != nil {
-		return nil, "error"
+		return nil, "error", []db.ScanIssue{{Reason: "connection"}}
 	}
 	defer cleanup()
 	run := func(cmd string) ([]byte, error) { return command.read(ctx, cmd, 25*time.Second) }
 	if _, err := run("true"); err != nil {
-		return nil, "error"
+		return nil, "error", []db.ScanIssue{{Reason: "ssh"}}
 	}
 	return scanRoots(run, m)
 }
@@ -211,13 +236,34 @@ func (c remoteCommand) read(ctx context.Context, command string, timeout time.Du
 	wait := proc.Wait()
 	return b, errors.Join(e, wait)
 }
-func scanRoots(run inventory.Run, m db.Monitor) ([]inventory.Site, string) {
+func scanRoots(run inventory.Run, m db.Monitor) ([]inventory.Site, string, []db.ScanIssue) {
 	var items []inventory.Site
+	var issues []db.ScanIssue
+	note := func(path, reason string) {
+		if len(issues) < 12 {
+			issues = append(issues, db.ScanIssue{Path: path, Reason: reason})
+		} else if len(issues) == 12 {
+			issues = append(issues, db.ScanIssue{Reason: "more"})
+		}
+	}
 	seen := map[string]bool{}
 	status := "ok"
 	for _, root := range m.Roots {
 		sites, e := inventory.Find(run, root)
 		if e != nil {
+			reason := "find"
+			var exit *exec.ExitError
+			if errors.As(e, &exit) {
+				switch exit.ExitCode() {
+				case 41:
+					reason = "cd"
+				case 42:
+					reason = "physical"
+				case 255:
+					reason = "ssh"
+				}
+			}
+			note(root, reason)
 			status = "partial"
 			continue
 		}
@@ -226,16 +272,25 @@ func scanRoots(run inventory.Run, m db.Monitor) ([]inventory.Site, string) {
 				continue
 			}
 			if len(items) >= 250 {
-				return items, "partial"
+				note(root, "limit")
+				return items, "partial", issues
 			}
 			seen[s.Path] = true
 			if m.Metadata && s.Layout != "unknown" {
 				if e := inventory.Read(run, &s, m.Argv); e != nil {
+					// Never persist remote stderr, output or arbitrary error text.
+					reason := e.Error()
+					if !scanReason.MatchString(reason) {
+						reason = "metadata"
+					}
+					note(s.Path, reason)
 					status = "partial"
 				}
 			}
 			items = append(items, s)
 		}
 	}
-	return items, status
+	return items, status, issues
 }
+
+var scanReason = regexp.MustCompile("^(profile required|bad launcher|wp_missing|php_missing|version unavailable|(wp|json)_(home|siteurl|blogname|admin_email|admins))$")

@@ -8,7 +8,13 @@ import (
 	"wp-fleet/internal/inventory"
 )
 
+type ScanIssue struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
 type Monitor struct {
+	Manual   bool     `json:"manual,omitempty"`
 	ID       int64    `json:"id"`
 	Client   string   `json:"client"`
 	Address  string   `json:"address"`
@@ -82,9 +88,36 @@ func (s *Store) AddMonitor(m Monitor) (int64, error) {
 	return id, err
 }
 
+func (s *Store) RequestScan(id int64, root string) error {
+	if id <= 0 || root != "" && !inventory.ValidRoot(root) {
+		return ErrPolicy
+	}
+	return s.transaction(func() error {
+		n := strconv.FormatInt(id, 10)
+		if s.expect("SELECT count(*) FROM host_monitor JOIN hosts ON hosts.id=host_id WHERE host_id="+n+" AND state<>'blocked' AND NOT EXISTS(SELECT 1 FROM jobs WHERE host_id="+n+" AND status='unknown')", "1") != nil {
+			return ErrPolicy
+		}
+		if root != "" {
+			if err := s.exec("INSERT INTO scan_roots(host_id,path) VALUES(" + n + "," + lit(root) + ") ON CONFLICT DO NOTHING"); err != nil {
+				return err
+			}
+			if s.expect("SELECT count(*)<=12 FROM scan_roots WHERE host_id="+n, "1") != nil {
+				return ErrPolicy
+			}
+		}
+		return s.exec("UPDATE host_monitor SET next_check=0,result='pending' WHERE host_id=" + n + "; INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'operator','discover','ok','HOST_" + n + "_queued')")
+	})
+}
+func scanActor(manual bool) string {
+	if manual {
+		return "operator"
+	}
+	return "scheduler"
+}
+
 func (s *Store) NextMonitor() (Monitor, []byte, error) {
 	var m Monitor
-	raw, err := s.scalar(`SELECT json_object('id',h.id,'address',h.address,'port',h.port,'login',h.login,
+	raw, err := s.scalar(`SELECT json_object('manual',json(CASE WHEN m.next_check=0 THEN 'true' ELSE 'false' END),'id',h.id,'address',h.address,'port',h.port,'login',h.login,
  'host_key',h.host_key,'roots',json((SELECT json_group_array(path) FROM scan_roots WHERE host_id=h.id)),
  'argv',json(m.argv),'read_metadata',json(CASE read_metadata WHEN 1 THEN 'true' ELSE 'false' END))
  FROM host_monitor m JOIN hosts h ON h.id=m.host_id
@@ -101,11 +134,15 @@ func (s *Store) NextMonitor() (Monitor, []byte, error) {
 	if err != nil {
 		return Monitor{}, nil, err
 	}
-	err = s.exec(fmt.Sprintf("UPDATE host_monitor SET next_check=unixepoch()+3600 WHERE host_id=%d; INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'scheduler','discover','start','HOST_%d')", m.ID, m.ID))
+	err = s.exec(fmt.Sprintf("UPDATE host_monitor SET next_check=unixepoch()+3600 WHERE host_id=%d; INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'%s','discover','start','HOST_%d')", m.ID, scanActor(m.Manual), m.ID))
 	return m, key, err
 }
 
 func (s *Store) RecordScan(id int64, sites []inventory.Site, result string) error {
+	return s.FinishScan(Monitor{ID: id}, sites, result, nil)
+}
+func (s *Store) FinishScan(m Monitor, sites []inventory.Site, result string, issues []ScanIssue) error {
+	id := m.ID
 	if result != "ok" && result != "partial" && result != "error" {
 		return ErrPolicy
 	}
@@ -116,7 +153,17 @@ func (s *Store) RecordScan(id int64, sites []inventory.Site, result string) erro
 		} else if result == "partial" {
 			outcome = "failed"
 		}
-		if err := s.exec(fmt.Sprintf("UPDATE hosts SET state='%s' WHERE id=%d; UPDATE host_monitor SET checked_at=unixepoch(),result='%s' WHERE host_id=%d; INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'scheduler','discover','%s','HOST_%d_%s')", state, id, result, id, outcome, id, result)); err != nil {
+		if err := s.exec(fmt.Sprintf("UPDATE hosts SET state='%s' WHERE id=%d; UPDATE host_monitor SET checked_at=unixepoch(),result='%s' WHERE host_id=%d; INSERT INTO events(at,actor,step,outcome,code) VALUES(unixepoch(),'%s','discover','%s','HOST_%d_%s')", state, id, result, id, scanActor(m.Manual), outcome, id, result)); err != nil {
+			return err
+		}
+		if issues == nil {
+			issues = []ScanIssue{}
+		}
+		data, err := json.Marshal(issues)
+		if err != nil {
+			return err
+		}
+		if err = s.exec(fmt.Sprintf("INSERT INTO scan_reports VALUES(last_insert_rowid(),%d,%s)", id, lit(string(data)))); err != nil {
 			return err
 		}
 		var seen []string
@@ -158,8 +205,11 @@ func (s *Store) RecordScan(id int64, sites []inventory.Site, result string) erro
 	})
 }
 
-func (s *Store) Hosts() (json.RawMessage, error) {
-	v, e := s.scalar(`SELECT json_group_array(json_object('id',h.id,'address',h.address,'login',h.login,'port',h.port,'state',h.state,
+func (s *Store) Hosts(active int64) (json.RawMessage, error) {
+
+	v, e := s.scalar(`SELECT json_group_array(json_object('id',h.id,'scanning',h.id=` + strconv.FormatInt(active, 10) + `,
+ 'client',(SELECT label FROM clients WHERE id=h.client_id),'identity',CASE WHEN h.use_default THEN 'default' ELSE h.ssh_identity_ref END,
+ 'argv',json(m.argv),'host_key',h.host_key,'issues',json((SELECT issues FROM scan_reports WHERE host_id=h.id ORDER BY event_id DESC LIMIT 1)),'address',h.address,'login',h.login,'port',h.port,'state',h.state,
  'result',m.result,'checked_at',m.checked_at,'next_check',m.next_check,'read_metadata',m.read_metadata,
  'roots',json((SELECT json_group_array(path) FROM scan_roots WHERE host_id=h.id))))
  FROM hosts h LEFT JOIN host_monitor m ON h.id=m.host_id`)

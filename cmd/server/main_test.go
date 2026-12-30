@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -139,5 +140,21 @@ func TestSiteVersions(t *testing.T) {
 	result, _ := json.Marshal(siteVersions(raw, fixes))
 	if bytes.Count(result, []byte(`"cvss":9.4`)) != 2 || bytes.Contains(result, []byte(`"cvss":10`)) {
 		t.Fatal(string(result))
+	}
+}
+
+func TestScanDiagnostics(t *testing.T) {
+	run := func(command string) ([]byte, error) {
+		if strings.Contains(command, "/missing") {
+			return nil, exec.Command("sh", "-c", "exit 41").Run()
+		}
+		if strings.Contains(command, "find .") {
+			return []byte("./wp-load.php\x00./wp-admin/index.php\x00./wp-includes/version.php\x00./wp-config.php\x00"), nil
+		}
+		return nil, io.ErrUnexpectedEOF
+	}
+	sites, status, issues := scanRoots(run, db.Monitor{Metadata: true, Roots: []string{"/missing", "/custom"}, Argv: []string{"wp"}})
+	if status != "partial" || len(sites) != 1 || len(issues) != 2 || issues[0].Reason != "cd" || issues[1].Reason != "wp_missing" || issues[1].Path != "/custom" {
+		t.Fatal(status, sites, issues)
 	}
 }
